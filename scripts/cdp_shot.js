@@ -67,7 +67,7 @@ async function main() {
   await evalJs(`(() => { localStorage.removeItem('toolbox.theme'); return 'ok'; })()`);
 
   /* 1. 切到时间戳工具（DOM 点击导航），输入时间戳，检查多时区对比行 */
-  await evalJs(`document.querySelectorAll('.nav-item')[1].click()`);
+  await evalJs(`document.querySelectorAll('.nav-item')[0].click()`);
   await sleep(200);
   await evalJs(`
     (() => {
@@ -177,37 +177,38 @@ async function main() {
   await shot('shot-reset.png');
 
   /* 6. JSON 工具：宽松解析、树徽标、折叠、三个动作、错误处理 */
-  await evalJs(`document.querySelectorAll('.nav-item')[2].click()`);
+  await evalJs(`document.querySelectorAll('.nav-item')[1].click()`);
   await sleep(200);
-  check('JSON 工具面板激活', await evalJs(`!document.querySelectorAll('.tool-panel')[2].hidden`));
+  check('JSON 工具面板激活', await evalJs(`!document.querySelectorAll('.tool-panel')[1].hidden`));
   const emptyState = await evalJs(`
     (() => {
-      const t = document.querySelectorAll('.tool-panel')[2].querySelector('.json-tree');
-      return { h: Math.round(t.getBoundingClientRect().height), ph: (t.querySelector('.jt-empty') || {}).textContent || '' };
+      const t = document.querySelectorAll('.tool-panel')[1].querySelector('.json-tree');
+      const main = document.querySelector('.main');
+      return { h: Math.round(t.getBoundingClientRect().height), visible: t.getBoundingClientRect().bottom <= main.getBoundingClientRect().bottom, ph: (t.querySelector('.jt-empty') || {}).textContent || '' };
     })()
   `);
-  check('空态树容器有完整高度与占位提示', emptyState.h >= 280 && emptyState.ph.includes('树形结构'), JSON.stringify(emptyState));
+  check('空态树容器在窗口内并显示占位提示', emptyState.h > 30 && emptyState.visible && emptyState.ph.includes('树形结构'), JSON.stringify(emptyState));
 
   const demoSrc = '{\n  // line comment\n  "name": "demo", /* block */\n  "features": ["a", "b", {"n": 1},],\n  "url": "http://example.com/a//b",\n}';
   const demoObj = { name: 'demo', features: ['a', 'b', { n: 1 }], url: 'http://example.com/a//b' };
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[2];
+      const panel = document.querySelectorAll('.tool-panel')[1];
       const inp = panel.querySelector('.js-input');
       inp.value = ${JSON.stringify(demoSrc)};
       inp.dispatchEvent(new Event('input', { bubbles: true }));
     })()
   `);
   await sleep(700);
-  const jStatus = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-status').textContent`);
+  const jStatus = await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-status').textContent`);
   check('JSONC（注释+尾逗号）解析成功', jStatus.includes('解析成功'), jStatus);
-  const jBadges = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[2].querySelectorAll('.jt-badge')).map(b => b.textContent)`);
+  const jBadges = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[1].querySelectorAll('.jt-badge')).map(b => b.textContent)`);
   check('树中容器显示计数徽标', JSON.stringify(jBadges) === JSON.stringify(['3 键', '3 项', '1 键']), JSON.stringify(jBadges));
 
-  await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.json-tree > .jt-parent > .jt-line').click()`);
+  await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.json-tree > .jt-parent > .jt-line').click()`);
   const folded = await evalJs(`
     (() => {
-      const n = document.querySelectorAll('.tool-panel')[2].querySelector('.json-tree > .jt-parent');
+      const n = document.querySelectorAll('.tool-panel')[1].querySelector('.json-tree > .jt-parent');
       return {
         c: n.classList.contains('collapsed'),
         h: getComputedStyle(n.querySelector(':scope > .jt-children')).display === 'none',
@@ -216,36 +217,36 @@ async function main() {
     })()
   `);
   check('折叠后子节点隐藏且徽标保留个数', folded.c && folded.h && folded.badge === '3 键', JSON.stringify(folded));
-  await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.json-tree > .jt-parent > .jt-line').click()`);
+  await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.json-tree > .jt-parent > .jt-line').click()`);
   await shot('shot-json.png');
 
-  await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-pretty').click()`);
-  const pretty = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-output').value`);
+  await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-pretty').click()`);
+  const pretty = await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-output').value`);
   check('格式化输出 = stringify(obj, null, 2)', pretty === JSON.stringify(demoObj, null, 2), pretty.slice(0, 60));
-  await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-min').click()`);
-  const minified = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-output').value`);
+  await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-min').click()`);
+  const minified = await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-output').value`);
   check('压缩一行输出正确', minified === JSON.stringify(demoObj), minified);
-  await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-strip').click()`);
-  const stripped = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-output').value`);
+  await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-strip').click()`);
+  const stripped = await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-output').value`);
   check('去注释后注释文本已移除', !stripped.includes('line comment') && !stripped.includes('block'), stripped.slice(0, 60));
   check('字符串内的 // 原样保留', stripped.includes('http://example.com/a//b'));
 
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[2];
+      const panel = document.querySelectorAll('.tool-panel')[1];
       const inp = panel.querySelector('.js-input');
       inp.value = '{ "a": 1, "b": ';
       inp.dispatchEvent(new Event('input', { bubbles: true }));
     })()
   `);
   await sleep(700);
-  const errStatus = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-status').textContent`);
+  const errStatus = await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-status').textContent`);
   check('非法输入显示解析失败', errStatus.includes('解析失败'), errStatus);
 
   /* 7. JSON 树裁剪：树上 ✂ 直接移除节点；输入保持原始；还原可撤销全部 */
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[2];
+      const panel = document.querySelectorAll('.tool-panel')[1];
       const inp = panel.querySelector('.js-input');
       inp.value = ${JSON.stringify(demoSrc)};
       inp.dispatchEvent(new Event('input', { bubbles: true }));
@@ -256,7 +257,7 @@ async function main() {
   /* 点 ✂ 移除 "features" 容器 */
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[2];
+      const panel = document.querySelectorAll('.tool-panel')[1];
       const node = Array.from(panel.querySelectorAll('.jt-parent'))
         .find(n => (n.querySelector(':scope > .jt-line .jt-key') || {}).textContent === '"features"');
       node.querySelector(':scope > .jt-line .jt-trim').click();
@@ -265,7 +266,7 @@ async function main() {
   await sleep(150);
   const afterFeat = await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[2];
+      const panel = document.querySelectorAll('.tool-panel')[1];
       return {
         badges: Array.from(panel.querySelectorAll('.jt-badge')).map(b => b.textContent),
         inputLen: panel.querySelector('.js-input').value.length,
@@ -280,21 +281,21 @@ async function main() {
   /* 点 ✂ 移除叶子 "name" */
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[2];
+      const panel = document.querySelectorAll('.tool-panel')[1];
       const line = Array.from(panel.querySelectorAll('.jt-line'))
         .find(l => (l.querySelector('.jt-key') || {}).textContent === '"name"');
       line.querySelector('.jt-trim').click();
     })()
   `);
   await sleep(150);
-  const afterName = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[2].querySelectorAll('.jt-badge')).map(b => b.textContent)`);
+  const afterName = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[1].querySelectorAll('.jt-badge')).map(b => b.textContent)`);
   check('再移除叶子 name 后根徽标为 1 键', JSON.stringify(afterName) === JSON.stringify(['1 键']), JSON.stringify(afterName));
-  const jResult = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-output').value`);
+  const jResult = await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-output').value`);
   check('结果文本为仅剩 url 的裁剪结果', jResult === JSON.stringify({ url: 'http://example.com/a//b' }, null, 2), jResult.slice(0, 60));
 
   /* 还原：撤销全部裁剪 */
-  await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-restore').click()`);
-  const restored = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[2].querySelectorAll('.jt-badge')).map(b => b.textContent)`);
+  await evalJs(`document.querySelectorAll('.tool-panel')[1].querySelector('.js-restore').click()`);
+  const restored = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[1].querySelectorAll('.jt-badge')).map(b => b.textContent)`);
   check('还原后徽标恢复 3 键/3 项/1 键', JSON.stringify(restored) === JSON.stringify(['3 键', '3 项', '1 键']), JSON.stringify(restored));
   await shot('shot-json-trim.png');
 
@@ -350,21 +351,21 @@ async function main() {
   await shot('shot-settings.png');
 
   /* 9. 便签：新增、回车复制、删除 */
-  await evalJs(`document.querySelectorAll('.nav-item')[3].click()`);
+  await evalJs(`document.querySelectorAll('.nav-item')[2].click()`);
   await sleep(200);
-  check('便签面板激活', await evalJs(`!document.querySelectorAll('.tool-panel')[3].hidden`));
+  check('便签面板激活', await evalJs(`!document.querySelectorAll('.tool-panel')[2].hidden`));
 
   // 新增便签 aa -> Aa123456789
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[3];
+      const panel = document.querySelectorAll('.tool-panel')[2];
       panel.querySelector('.js-name').value = 'aa';
       panel.querySelector('.js-content').value = 'Aa123456789';
       panel.querySelector('.js-save').click();
     })()
   `);
   await sleep(150);
-  const noteNames = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[3].querySelectorAll('.note-name')).map(n => n.textContent)`);
+  const noteNames = await evalJs(`Array.from(document.querySelectorAll('.tool-panel')[2].querySelectorAll('.note-name')).map(n => n.textContent)`);
   check('新增后列表出现 aa', noteNames.includes('aa'), JSON.stringify(noteNames));
 
   // 装 spy：拦截全局 tauriInvoke 的 paste_to_previous（__TAURI__.core 被冻结不可替换），其余转发
@@ -384,13 +385,13 @@ async function main() {
   // 回车粘贴（被 spy 拦截）
   await evalJs(`
     (() => {
-      const q = document.querySelectorAll('.tool-panel')[3].querySelector('.js-quick');
+      const q = document.querySelectorAll('.tool-panel')[2].querySelector('.js-quick');
       q.value = 'aa';
       q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     })()
   `);
   await sleep(150);
-  const noteStatus = await evalJs(`document.querySelectorAll('.tool-panel')[3].querySelector('.js-status').textContent`);
+  const noteStatus = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-status').textContent`);
   check('回车后提示已粘贴到之前的窗口', noteStatus.includes('已将'), noteStatus);
   const spyHit = await evalJs(`JSON.stringify(window.__spy.filter(s => s[0] === 'paste_to_previous').map(s => s[1]))`);
   check('粘贴命令携带正确内容', spyHit.includes('"text":"Aa123456789"'), spyHit);
@@ -398,33 +399,33 @@ async function main() {
   // 无匹配提示
   await evalJs(`
     (() => {
-      const q = document.querySelectorAll('.tool-panel')[3].querySelector('.js-quick');
+      const q = document.querySelectorAll('.tool-panel')[2].querySelector('.js-quick');
       q.value = 'bbb';
       q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     })()
   `);
   await sleep(150);
-  const missStatus = await evalJs(`document.querySelectorAll('.tool-panel')[3].querySelector('.js-status').textContent`);
+  const missStatus = await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelector('.js-status').textContent`);
   check('无匹配时提示未找到', missStatus.includes('没有匹配'), missStatus);
 
   // 删除清理
   await evalJs(`
     (() => {
-      const panel = document.querySelectorAll('.tool-panel')[3];
+      const panel = document.querySelectorAll('.tool-panel')[2];
       const row = Array.from(panel.querySelectorAll('.note-row'))
         .find(r => r.querySelector('.note-name').textContent === 'aa');
       row.querySelectorAll('button')[2].click();
     })()
   `);
   await sleep(150);
-  check('删除后列表为空', await evalJs(`document.querySelectorAll('.tool-panel')[3].querySelectorAll('.note-row').length`) === 0);
+  check('删除后列表为空', await evalJs(`document.querySelectorAll('.tool-panel')[2].querySelectorAll('.note-row').length`) === 0);
   await shot('shot-notes.png');
 
   /* 10. 全局搜索：便签复制 / 时间戳跳转 / JSON 跳转 / 应用搜索 */
   await evalJs(`
     (() => {
-      document.querySelectorAll('.nav-item')[3].click();
-      const panel = document.querySelectorAll('.tool-panel')[3];
+      document.querySelectorAll('.nav-item')[2].click();
+      const panel = document.querySelectorAll('.tool-panel')[2];
       panel.querySelector('.js-name').value = 'gsdemo';
       panel.querySelector('.js-content').value = 'GS-CONTENT-123';
       panel.querySelector('.js-save').click();
@@ -471,7 +472,7 @@ async function main() {
   check('纯数字匹配到时间戳转换', gs2Titles.some(t => t.includes('1770000000')), JSON.stringify(gs2Titles));
   await evalJs(`document.querySelector('.js-globalsearch').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
   await sleep(200);
-  const tsVal = await evalJs(`document.querySelectorAll('#tool-main .tool-panel')[1].querySelector('.js-ts-in').value`);
+  const tsVal = await evalJs(`document.querySelectorAll('#tool-main .tool-panel')[0].querySelector('.js-ts-in').value`);
   check('时间戳已自动填入时间戳工具', tsVal === '1770000000', tsVal);
 
   // JSON 分发
@@ -487,8 +488,38 @@ async function main() {
   check('JSON 文本匹配到格式化', gs3Titles.some(t => t.includes('JSON')), JSON.stringify(gs3Titles));
   await evalJs(`document.querySelector('.js-globalsearch').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
   await sleep(400);
-  const jsonVal = await evalJs(`document.querySelectorAll('#tool-main .tool-panel')[2].querySelector('.js-input').value`);
+  const jsonVal = await evalJs(`document.querySelectorAll('#tool-main .tool-panel')[1].querySelector('.js-input').value`);
   check('JSON 已自动填入格式化工具', jsonVal === '{"k": 1}', jsonVal);
+
+  // 计算器分发
+  await evalJs(`
+    (() => {
+      const q = document.querySelector('.js-globalsearch');
+      q.value = '128*24+56';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+    })()
+  `);
+  await sleep(150);
+  const calcTitles = await evalJs(`Array.from(document.querySelector('.js-gs-panel').querySelectorAll('.gs-title')).map(t => t.textContent)`);
+  check('数学表达式匹配到计算器', calcTitles.includes('= 3128'), JSON.stringify(calcTitles));
+  await evalJs(`document.querySelector('.js-globalsearch').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))`);
+  await sleep(150);
+  const calcFb = await evalJs(`document.querySelector('.js-gs-panel').textContent`);
+  check('计算结果已复制反馈', calcFb.includes('已复制计算结果'), calcFb);
+
+  // 网页搜索兜底：输入无任何本地匹配的内容
+  await evalJs(`
+    (() => {
+      const q = document.querySelector('.js-globalsearch');
+      q.value = 'xyzzyq';
+      q.dispatchEvent(new Event('input', { bubbles: true }));
+    })()
+  `);
+  await sleep(150);
+  const webTitles = await evalJs(`Array.from(document.querySelector('.js-gs-panel').querySelectorAll('.gs-title')).map(t => t.textContent)`);
+  check('无匹配时出现网页搜索兜底', webTitles.some(t => t.includes('百度一下')) && webTitles.some(t => t.includes('Bing')), JSON.stringify(webTitles));
+  await evalJs(`document.querySelector('.js-globalsearch').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`);
+  await sleep(100);
 
   // 应用搜索（notepad 在 Windows 上必然存在）
   await evalJs(`

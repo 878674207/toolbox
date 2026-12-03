@@ -178,6 +178,38 @@ fn launch_app(path: String) -> Result<(), String> {
     }
 }
 
+/* 用系统默认浏览器打开网址（仅允许 http/https） */
+#[tauri::command]
+fn open_url(url: String) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        if !url.starts_with("http://") && !url.starts_with("https://") {
+            return Err("only http(s) urls are allowed".into());
+        }
+        let file = win32::to_wide(&url);
+        let verb = win32::to_wide("open");
+        let r = unsafe {
+            win32::ShellExecuteW(
+                0,
+                verb.as_ptr(),
+                file.as_ptr(),
+                std::ptr::null(),
+                std::ptr::null(),
+                5,
+            )
+        };
+        if r <= 32 {
+            return Err(format!("ShellExecuteW failed with code {r}"));
+        }
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = url;
+        Ok(())
+    }
+}
+
 /* 把内容粘贴到唤起工具箱之前的窗口：写剪贴板 → 隐藏自己 → 切回原窗口 → 模拟 Ctrl+V。
    切前台用 AttachThreadInput（不向目标发送任何按键，避免触发其菜单栏）。 */
 #[tauri::command]
@@ -299,7 +331,8 @@ fn main() {
         )
         .plugin(tauri_plugin_autostart::init(
             tauri_plugin_autostart::MacosLauncher::LaunchAgent,
-            None,
+            // 自启时带 --minimized 参数：开机启动不弹窗，静默隐藏到托盘
+            Some(vec!["--minimized"]),
         ))
         .invoke_handler(tauri::generate_handler![
             set_shortcut,
@@ -309,10 +342,19 @@ fn main() {
             set_close_to_tray,
             search_apps,
             launch_app,
+            open_url,
             paste_to_previous
         ])
         .setup(|app| {
             use tauri_plugin_global_shortcut::GlobalShortcutExt;
+
+            // 开机自启带 --minimized 参数：静默启动，窗口不弹出（藏在托盘）
+            let start_minimized = std::env::args().any(|a| a == "--minimized");
+            if !start_minimized {
+                if let Some(win) = app.get_webview_window("main") {
+                    let _ = win.show();
+                }
+            }
 
             // 默认快捷键 Ctrl+Q；被占用不影响启动，用户可在设置中另选
             if let Err(e) = app.global_shortcut().register("Control+KeyQ") {

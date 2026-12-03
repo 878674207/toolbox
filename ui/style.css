@@ -1,15 +1,15 @@
 :root {
   color-scheme: dark;
-  --bg: #16171b;
-  --bg-sidebar: #1c1e24;
-  --panel: #22242b;
-  --panel-2: #2a2d36;
-  --panel-pop: #262933;
-  --border: #343743;
+  --bg: #111725;
+  --bg-sidebar: #151d30;
+  --panel: #1b2538;
+  --panel-2: #212d42;
+  --panel-pop: #202b40;
+  --border: #33415a;
   --border-strong: #4a4e5c;
   --text: #e8eaf0;
-  --text-dim: #9aa0ae;
-  --text-faint: #5b6070;
+  --text-dim: #aab7cc;
+  --text-faint: #8392ab;
   --accent: #5b8cff;
   --accent-hover: #7aa3ff;
   --accent-soft: rgba(91, 140, 255, .15);
@@ -29,16 +29,16 @@
 /* 浅色主题：html[data-theme="light"] 时覆盖（深色为默认，见 :root） */
 :root[data-theme="light"] {
   color-scheme: light;
-  --bg: #f4f5f7;
-  --bg-sidebar: #ebecf0;
+  --bg: #f2f6fc;
+  --bg-sidebar: #f3f6fd;
   --panel: #ffffff;
-  --panel-2: #eef0f4;
+  --panel-2: #f8faff;
   --panel-pop: #ffffff;
-  --border: #d8dbe2;
+  --border: #d6e0ef;
   --border-strong: #b8bdc9;
   --text: #23252b;
   --text-dim: #5d626e;
-  --text-faint: #9aa0ae;
+  --text-faint: #77869a;
   --accent: #3a6ce0;
   --accent-hover: #2b5ac9;
   --accent-soft: rgba(58, 108, 224, .10);
@@ -80,7 +80,8 @@ textarea, input { -webkit-user-select: text; user-select: text; }
 .topbar .text-input {
   height: 38px;
   font-size: 14px;
-  border-radius: 9px;
+  border-radius: 10px;
+  box-shadow: 0 2px 10px rgba(31, 63, 119, .06);
 }
 .gs-panel {
   position: absolute;
@@ -150,24 +151,28 @@ textarea, input { -webkit-user-select: text; user-select: text; }
   display: flex;
   flex-direction: column;
   padding: 14px 10px;
+  box-shadow: 4px 0 24px rgba(27, 49, 88, .035);
 }
 .brand {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   font-weight: 600;
   font-size: 15px;
-  padding: 4px 10px 14px;
+  padding: 2px 8px 20px;
 }
-.brand-logo { font-size: 18px; }
-.tool-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.brand-logo { width: 38px; height: 38px; object-fit: contain; flex-shrink: 0; }
+.brand-text { display: flex; flex-direction: column; gap: 2px; }
+.brand-name { line-height: 1.1; letter-spacing: .5px; }
+.brand-subtitle { color: var(--text-faint); font-size: 9px; font-weight: 600; letter-spacing: 1.8px; }
+.tool-nav { display: flex; flex-direction: column; gap: 4px; flex: 1; }
 .nav-item {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 9px 12px;
   border: none;
-  border-radius: 8px;
+  border-radius: 10px;
   background: transparent;
   color: var(--text-dim);
   font-size: 14px;
@@ -176,8 +181,9 @@ textarea, input { -webkit-user-select: text; user-select: text; }
   cursor: pointer;
 }
 .nav-item:hover { background: var(--hover-bg); color: var(--text); }
-.nav-item.active { background: var(--accent-soft); color: var(--accent-hover); font-weight: 500; }
-.nav-icon { width: 22px; text-align: center; font-size: 13px; font-weight: 700; }
+.nav-item.active { background: var(--accent-soft); color: var(--accent-hover); font-weight: 600; box-shadow: inset 3px 0 var(--accent); }
+.nav-icon { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px; font-weight: 700; }
+.nav-icon svg { width: 19px; height: 19px; }
 .sidebar-footer {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -205,9 +211,16 @@ textarea, input { -webkit-user-select: text; user-select: text; }
 .sidebar-footer #settings-toggle { justify-content: center; padding: 7px 4px; font-size: 12px; }
 
 /* ---- 主区域 ---- */
-.main { flex: 1; overflow-y: auto; }
+.main {
+  flex: 1;
+  overflow-y: auto;
+  background: linear-gradient(rgba(17, 23, 37, .94), rgba(17, 23, 37, .90)), url('assets/glass-background.png') center / cover fixed;
+}
+:root[data-theme="light"] .main {
+  background: linear-gradient(rgba(247, 250, 255, .80), rgba(244, 248, 255, .82)), url('assets/glass-background.png') center / cover fixed;
+}
 .tool-panel { padding: 28px 32px; max-width: 880px; margin: 0 auto; }
-.tool-header h2 { font-size: 18px; margin-bottom: 4px; }
+.tool-header h2 { font-size: 19px; letter-spacing: .3px; margin-bottom: 6px; }
 .tool-desc { color: var(--text-dim); font-size: 13px; margin-bottom: 18px; }
 
 .card {
@@ -216,6 +229,7 @@ textarea, input { -webkit-user-select: text; user-select: text; }
   border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 16px;
+  box-shadow: 0 5px 20px rgba(24, 49, 85, .06);
 }
 .card h3 { font-size: 14px; margin-bottom: 12px; }
 .card-head {
@@ -265,7 +279,7 @@ textarea, input { -webkit-user-select: text; user-select: text; }
   border: 1px solid var(--border);
   background: var(--panel-2);
   color: var(--text);
-  border-radius: 7px;
+  border-radius: 8px;
   padding: 5px 12px;
   font-size: 12.5px;
   font-family: inherit;
@@ -273,6 +287,7 @@ textarea, input { -webkit-user-select: text; user-select: text; }
   white-space: nowrap;
 }
 .btn:hover { border-color: var(--accent); color: var(--accent-hover); }
+.btn:focus-visible, .nav-item:focus-visible, .theme-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn-ghost { background: transparent; }
 .btn-sm { padding: 3px 10px; }
 .btn-copy.copied { border-color: var(--ok); color: var(--ok); }
@@ -403,6 +418,13 @@ textarea, input { -webkit-user-select: text; user-select: text; }
 .zone-opt-off { font-size: 11px; color: var(--text-dim); font-family: Consolas, monospace; flex-shrink: 0; }
 
 /* ---- JSON 树形视图 ---- */
+.json-panel:not([hidden]) { display: flex; flex-direction: column; height: 100%; }
+.json-panel .tool-header { flex-shrink: 0; }
+.json-panel .io-block { display: flex; flex-direction: column; flex: 1 1 0; min-height: 120px; }
+.json-panel .io-block:last-child { margin-bottom: 0; }
+.json-panel .io-head, .json-panel .action-row { flex-shrink: 0; }
+.json-panel .io-area, .json-panel .json-tree { flex: 1; min-height: 0; }
+.json-panel .io-area { resize: none; }
 .action-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .io-meta.err { color: var(--danger); }
 .seg {
@@ -432,8 +454,6 @@ textarea, input { -webkit-user-select: text; user-select: text; }
   font-family: Consolas, "Courier New", monospace;
   font-size: 13px;
   line-height: 1.8;
-  min-height: 292px; /* 与 12 行文本输出框等高，空态不塌陷 */
-  max-height: 460px;
   overflow: auto;
   -webkit-user-select: text;
   user-select: text;

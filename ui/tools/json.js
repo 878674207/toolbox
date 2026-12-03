@@ -41,6 +41,7 @@
     name: 'JSON 格式化',
     icon: '{}',
     mount(panel) {
+      panel.classList.add('json-panel');
       panel.innerHTML = `
         <div class="tool-header">
           <h2>JSON 格式化</h2>
@@ -89,7 +90,6 @@
 
       let parsed = null;     // 最近一次成功解析的原始值（保持不变）
       let workValue = null;  // 裁剪工作副本（树与结果基于它）
-      let resultText = '';   // 当前结果的格式化文本
 
       function setStatus(text, isErr) {
         status.textContent = text;
@@ -143,8 +143,7 @@
       }
 
       function afterWorkChange() {
-        resultText = JSON.stringify(workValue, null, 2);
-        output.value = resultText;
+        output.value = JSON.stringify(workValue, null, 2);
         renderTree(workValue);
         updateStat(workValue);
       }
@@ -219,7 +218,6 @@
         const text = input.value;
         parsed = null;
         workValue = null;
-        resultText = '';
         tree.textContent = '';
         output.value = '';
         stat.textContent = '';
@@ -266,7 +264,7 @@
       });
 
       panel.querySelector('.js-copy').addEventListener('click', e => {
-        copyText(resultText, e.currentTarget);
+        copyText(output.value, e.currentTarget);
       });
       panel.querySelector('.js-restore').addEventListener('click', () => {
         if (parsed === null) return;

@@ -11,6 +11,9 @@
     const input = document.querySelector('.js-globalsearch');
     const panel = document.querySelector('.js-gs-panel');
     if (!input || !panel) return;
+    panel.innerHTML = '<div class="gs-feedback" hidden></div><div class="gs-list"></div>';
+    const fbBar = panel.querySelector('.gs-feedback');
+    const listEl = panel.querySelector('.gs-list');
 
     let items = [];
     let selected = 0;
@@ -42,21 +45,22 @@
     }
 
     function feedback(msg) {
-      panel.textContent = '';
-      panel.appendChild(el('div', 'gs-feedback', '✓ ' + msg));
+      fbBar.textContent = '✓ ' + msg;
+      fbBar.hidden = false;
       panel.hidden = false;
       clearTimeout(fbTimer);
-      fbTimer = setTimeout(hide, 1400);
+      fbTimer = setTimeout(() => { fbBar.hidden = true; }, 2500);
     }
 
     function hide() {
       panel.hidden = true;
+      fbBar.hidden = true;
       items = [];
       selected = 0;
     }
 
     function paint() {
-      panel.textContent = '';
+      listEl.textContent = '';
       if (!items.length) { hide(); return; }
       items.forEach((it, i) => {
         const row = el('div', 'gs-item' + (i === selected ? ' selected' : ''));
@@ -69,21 +73,68 @@
         row.addEventListener('mousemove', () => {
           if (selected !== i) { selected = i; repaintSelection(); }
         });
-        panel.appendChild(row);
+        listEl.appendChild(row);
       });
       panel.hidden = false;
-      const sel = panel.children[selected];
+      const sel = listEl.children[selected];
       if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
     }
 
     function repaintSelection() {
-      Array.from(panel.children).forEach((c, i) => c.classList.toggle('selected', i === selected));
+      Array.from(listEl.children).forEach((c, i) => c.classList.toggle('selected', i === selected));
     }
 
     function run(i) {
       const it = items[i];
       if (!it) return;
       it.action();
+    }
+
+    /* ---- 安全的数学表达式求值（递归下降，支持 + - * / % ^ 和括号，不使用 eval） ---- */
+    function calcExpr(src) {
+      let i = 0;
+      const s = src;
+      function expr() {
+        let v = term();
+        while (s[i] === '+' || s[i] === '-') { const op = s[i++]; const r = term(); v = op === '+' ? v + r : v - r; }
+        return v;
+      }
+      function term() {
+        let v = power();
+        while (s[i] === '*' || s[i] === '/' || s[i] === '%') { const op = s[i++]; const r = power(); v = op === '*' ? v * r : op === '/' ? v / r : v % r; }
+        return v;
+      }
+      function power() {
+        const base = unary();
+        if (s[i] === '^') { i++; return Math.pow(base, power()); } // 幂右结合
+        return base;
+      }
+      function unary() {
+        if (s[i] === '-') { i++; return -unary(); }
+        if (s[i] === '+') { i++; return unary(); }
+        return atom();
+      }
+      function atom() {
+        if (s[i] === '(') {
+          i++;
+          const v = expr();
+          if (s[i] !== ')') throw new Error('bad paren');
+          i++;
+          return v;
+        }
+        const m = /^(?:\d+(?:\.\d+)?|\.\d+)/.exec(s.slice(i));
+        if (!m) throw new Error('bad number');
+        i += m[0].length;
+        return parseFloat(m[0]);
+      }
+      const v = expr();
+      if (i !== s.length) throw new Error('trailing input');
+      if (!isFinite(v)) throw new Error('not finite');
+      return v;
+    }
+
+    function fmtNumber(v) {
+      return Number.isInteger(v) ? String(v) : String(parseFloat(v.toFixed(10)));
     }
 
     /* ---- 本地候选构建 ---- */
@@ -109,12 +160,25 @@
         }
       });
 
+      // 计算器：形如数学表达式（含数字与运算符）
+      if (/^[\d+\-*/%^().\s]+$/.test(raw) && /\d/.test(raw) && /[+\-*/%^]/.test(raw.slice(1))) {
+        try {
+          const v = calcExpr(raw);
+          const result = fmtNumber(v);
+          out.push({
+            type: 'calc', icon: '🧮', typeLabel: '计算 · 回车复制',
+            title: `= ${result}`, subtitle: raw.trim(),
+            action: () => { copyText(result, null); feedback(`已复制计算结果 ${result}`); },
+          });
+        } catch (err) { /* 不是合法表达式，跳过 */ }
+      }
+
       // 时间戳：纯数字 10-13 位
       if (/^\d{10,13}$/.test(raw)) {
         out.push({
           type: 'ts', icon: '⏱', typeLabel: '时间戳',
           title: `转换时间戳 ${raw}`, subtitle: '打开时间戳转换并自动填入',
-          action: () => gotoTool(1, '.js-ts-in', raw),
+          action: () => gotoTool(__registry.findIndex(t => t.id === 'timestamp'), '.js-ts-in', raw),
         });
       }
 
@@ -126,7 +190,7 @@
           out.push({
             type: 'json', icon: '{}', typeLabel: 'JSON',
             title: '格式化这段 JSON', subtitle: q.trim().slice(0, 80),
-            action: () => gotoTool(2, '.js-input', q),
+            action: () => gotoTool(__registry.findIndex(t => t.id === 'json'), '.js-input', q),
           });
         }
       }
@@ -142,6 +206,29 @@
         }
       });
 
+      // 网页搜索兜底：本地一无所有时，给出浏览器搜索候选
+      if (out.length === 0) {
+        const enc = encodeURIComponent(raw);
+        out.push({
+          type: 'web', icon: '🌐', typeLabel: '网页搜索',
+          title: `百度一下「${raw}」`, subtitle: '在浏览器中搜索',
+          action: () => {
+            tauriInvoke('open_url', { url: 'https://www.baidu.com/s?wd=' + enc })
+              .then(() => hide())
+              .catch(err => feedback('打开失败：' + (err.message || err)));
+          },
+        });
+        out.push({
+          type: 'web', icon: '🌐', typeLabel: '网页搜索',
+          title: `Bing 搜索「${raw}」`, subtitle: '在浏览器中搜索',
+          action: () => {
+            tauriInvoke('open_url', { url: 'https://www.bing.com/search?q=' + enc })
+              .then(() => hide())
+              .catch(err => feedback('打开失败：' + (err.message || err)));
+          },
+        });
+      }
+
       return out;
     }
 
@@ -152,8 +239,9 @@
         tauriInvoke('search_apps', { query: q })
           .then(apps => {
             if (q.trim() !== input.value.trim()) return; // 输入已变化，丢弃过期结果
-            const before = items.length;
-            items = items.filter(it => it.type !== 'app');
+            const hasApps = (apps || []).length > 0;
+            // 应用有结果时移除旧的 app 项与网页兜底项，避免兜底排在应用之前
+            items = items.filter(it => it.type !== 'app' && !(hasApps && it.type === 'web'));
             (apps || []).forEach(a => {
               const initials = a.name.trim().slice(0, 2);
               items.push({
@@ -166,7 +254,8 @@
                 },
               });
             });
-            if (items.length !== before) { selected = Math.min(selected, items.length - 1); paint(); }
+            selected = Math.min(selected, Math.max(0, items.length - 1));
+            paint();
           })
           .catch(() => {});
       }, 250);

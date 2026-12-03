@@ -4,6 +4,13 @@ window.addEventListener('DOMContentLoaded', () => {
   const nav = document.getElementById('tool-nav');
   const main = document.getElementById('tool-main');
   const panels = [];
+  const icons = {
+    timestamp: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"/>',
+    json: '<path d="M9 3H8a3 3 0 0 0-3 3v3a3 3 0 0 1-2 3 3 3 0 0 1 2 3v3a3 3 0 0 0 3 3h1M15 3h1a3 3 0 0 1 3 3v3a3 3 0 0 0 2 3 3 3 0 0 0-2 3v3a3 3 0 0 1-3 3h-1"/>',
+    notes: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+    'random-string': '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="8" cy="8" r=".7" fill="currentColor"/><circle cx="16" cy="8" r=".7" fill="currentColor"/><circle cx="12" cy="12" r=".7" fill="currentColor"/><circle cx="8" cy="16" r=".7" fill="currentColor"/><circle cx="16" cy="16" r=".7" fill="currentColor"/>',
+    'case-convert': '<path d="M3 18 7.5 6 12 18M4.5 14h6M15 12a3 3 0 0 1 5 2v4M20 16c-1 2-5 3-5 0 0-1 2-2 5-2"/>'
+  };
 
   __registry.forEach((tool, i) => {
     const item = document.createElement('button');
@@ -11,7 +18,11 @@ window.addEventListener('DOMContentLoaded', () => {
     item.className = 'nav-item';
     const icon = document.createElement('span');
     icon.className = 'nav-icon';
-    icon.textContent = tool.icon;
+    if (icons[tool.id]) {
+      icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[tool.id]}</svg>`;
+    } else {
+      icon.textContent = tool.icon;
+    }
     const name = document.createElement('span');
     name.textContent = tool.name;
     item.append(icon, name);

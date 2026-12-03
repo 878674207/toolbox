@@ -11,6 +11,7 @@
     "windows": [
       {
         "title": "工具箱",
+        "visible": false,
         "width": 980,
         "height": 700,
         "minWidth": 780,
