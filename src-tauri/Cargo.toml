@@ -1,6 +1,6 @@
 [package]
 name = "toolbox"
-version = "0.2.0"
+version = "0.3.0"
 description = "桌面小工具箱"
 edition = "2021"
 
@@ -14,6 +14,7 @@ tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 serde = { version = "1", features = ["derive"] }
 arboard = "3"
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy"] }
 
 [profile.release]
 strip = true

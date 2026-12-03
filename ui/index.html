@@ -15,13 +15,14 @@
     <div class="app-body">
       <aside class="sidebar">
         <div class="brand"><img class="brand-logo" src="assets/toolbox-mark.png" alt="" /><span class="brand-text"><span class="brand-name">工具箱</span><span class="brand-subtitle">TOOLBOX</span></span></div>
+        <button type="button" class="update-notice" id="update-notice" hidden></button>
         <nav id="tool-nav" class="tool-nav"></nav>
         <div class="sidebar-footer">
           <button id="settings-toggle" type="button" class="nav-item">
             <span class="nav-icon">⚙</span><span>设置</span>
           </button>
           <button id="theme-toggle" class="theme-toggle" type="button" title="切换深浅色主题"></button>
-          <div class="ver">v0.2.0 · 更多工具开发中</div>
+          <div class="ver">v0.3.0 · 更多工具开发中</div>
         </div>
       </aside>
       <main id="tool-main" class="main"></main>
@@ -35,9 +36,11 @@
   <script src="tools/jsoncore.js"></script>
   <script src="tools/json.js"></script>
   <script src="tools/notes.js"></script>
+  <script src="tools/http-client.js"></script>
   <script src="tools/random.js"></script>
   <script src="tools/case.js"></script>
   <script src="tools/settings.js"></script>
+  <script src="updates.js"></script>
   <script src="globalsearch.js"></script>
   <script src="app.js"></script>
 </body>

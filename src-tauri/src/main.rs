@@ -11,6 +11,157 @@ use tauri_plugin_global_shortcut::ShortcutState;
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(true);
 static PREV_WINDOW: AtomicIsize = AtomicIsize::new(0);
 
+#[tauri::command]
+fn get_app_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+#[derive(serde::Deserialize)]
+struct HttpRequest {
+    method: String,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: String,
+}
+
+#[derive(serde::Serialize)]
+struct HttpResponse {
+    status: u16,
+    elapsed_ms: u128,
+    url: String,
+    headers: Vec<(String, String)>,
+    body: String,
+    truncated: bool,
+    non_utf8: bool,
+}
+
+/* 原生 HTTP 请求避免 WebView 跨域限制，限制响应大小并设置超时。 */
+#[tauri::command]
+async fn send_http_request(request: HttpRequest) -> Result<HttpResponse, String> {
+    const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;
+    let url = reqwest::Url::parse(&request.url).map_err(|e| format!("网址无效：{e}"))?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return Err("仅支持 HTTP 和 HTTPS 地址".into());
+    }
+    let method = match request.method.as_str() {
+        "GET" => reqwest::Method::GET,
+        "POST" => reqwest::Method::POST,
+        "PUT" => reqwest::Method::PUT,
+        "PATCH" => reqwest::Method::PATCH,
+        "DELETE" => reqwest::Method::DELETE,
+        _ => return Err("不支持该请求方法".into()),
+    };
+    let client = reqwest::Client::builder()
+        .timeout(std::time::Duration::from_secs(30))
+        .build()
+        .map_err(|e| format!("无法创建请求：{e}"))?;
+    let mut builder = client.request(method, url);
+    for (name, value) in request.headers {
+        let name = reqwest::header::HeaderName::from_bytes(name.as_bytes())
+            .map_err(|e| format!("请求头名称无效：{e}"))?;
+        let value = reqwest::header::HeaderValue::from_str(&value)
+            .map_err(|e| format!("请求头的值无效：{e}"))?;
+        builder = builder.header(name, value);
+    }
+    if !request.body.is_empty() {
+        builder = builder.body(request.body);
+    }
+    let start = std::time::Instant::now();
+    let mut response = builder.send().await.map_err(|e| format!("请求失败：{e}"))?;
+    let status = response.status().as_u16();
+    let url = response.url().to_string();
+    let headers = response.headers().iter().map(|(name, value)| {
+        (name.to_string(), value.to_str().unwrap_or("<非文本内容>").to_string())
+    }).collect();
+    let mut bytes = Vec::new();
+    let mut truncated = false;
+    while let Some(chunk) = response.chunk().await.map_err(|e| format!("读取响应失败：{e}"))? {
+        let remaining = MAX_RESPONSE_BYTES - bytes.len();
+        if chunk.len() > remaining {
+            bytes.extend_from_slice(&chunk[..remaining]);
+            truncated = true;
+            break;
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let non_utf8 = std::str::from_utf8(&bytes).is_err();
+    Ok(HttpResponse {
+        status,
+        elapsed_ms: start.elapsed().as_millis(),
+        url,
+        headers,
+        body: String::from_utf8_lossy(&bytes).into_owned(),
+        truncated,
+        non_utf8,
+    })
+}
+
+#[cfg(test)]
+mod http_request_tests {
+    use super::{send_http_request, HttpRequest};
+    use std::io::{BufRead, BufReader, Read, Write};
+    use std::net::TcpListener;
+
+    fn run_fixture(method: &str, response_status: &str, response_body: Vec<u8>) -> (super::HttpResponse, String, String, String) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/test?q=1", listener.local_addr().unwrap());
+        let status = response_status.to_owned();
+        let server = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut reader = BufReader::new(stream.try_clone().unwrap());
+            let mut first = String::new();
+            reader.read_line(&mut first).unwrap();
+            let mut headers = String::new();
+            loop {
+                let mut line = String::new();
+                reader.read_line(&mut line).unwrap();
+                if line == "\r\n" || line.is_empty() { break; }
+                headers.push_str(&line);
+            }
+            let length = headers.lines().find_map(|line| {
+                let (key, value) = line.split_once(':')?;
+                if key.eq_ignore_ascii_case("content-length") { value.trim().parse::<usize>().ok() } else { None }
+            }).unwrap_or(0);
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {}\r\nX-Test-Response: yes\r\nConnection: close\r\n\r\n", response_body.len()).unwrap();
+            let _ = stream.write_all(&response_body);
+            (first, headers, String::from_utf8(body).unwrap())
+        });
+        let request = HttpRequest {
+            method: method.into(), url, headers: vec![("X-Test".into(), "hello: world".into())],
+            body: if method == "POST" { "{\"a\":1}".into() } else { String::new() },
+        };
+        let result = tauri::async_runtime::block_on(send_http_request(request)).unwrap();
+        let (first, headers, body) = server.join().unwrap();
+        (result, first, headers, body)
+    }
+
+    #[test]
+    fn request_response_and_limits() {
+        let (get, first, _, _) = run_fixture("GET", "200 OK", b"hello".to_vec());
+        assert!(first.starts_with("GET /test?q=1 "));
+        assert_eq!(get.status, 200);
+        assert_eq!(get.body, "hello");
+        assert!(get.headers.iter().any(|(k, v)| k == "x-test-response" && v == "yes"));
+
+        let (post, first, headers, body) = run_fixture("POST", "201 Created", b"created".to_vec());
+        assert!(first.starts_with("POST "));
+        assert!(headers.to_lowercase().contains("x-test: hello: world"));
+        assert_eq!(body, "{\"a\":1}");
+        assert_eq!(post.status, 201);
+        let (missing, _, _, _) = run_fixture("GET", "404 Not Found", b"missing".to_vec());
+        assert_eq!(missing.status, 404);
+        assert_eq!(missing.body, "missing");
+
+        let (large, _, _, _) = run_fixture("GET", "200 OK", vec![b'x'; 2 * 1024 * 1024 + 1]);
+        assert_eq!(large.body.len(), 2 * 1024 * 1024);
+        assert!(large.truncated);
+        let invalid = HttpRequest { method: "GET".into(), url: "ftp://example.com".into(), headers: vec![], body: String::new() };
+        assert!(tauri::async_runtime::block_on(send_http_request(invalid)).err().unwrap().contains("HTTP 和 HTTPS"));
+    }
+}
+
 /* ---- Win32 FFI：前台窗口记录 / 切换、模拟按键、ShellExecute ---- */
 #[cfg(windows)]
 mod win32 {
@@ -335,6 +486,8 @@ fn main() {
             Some(vec!["--minimized"]),
         ))
         .invoke_handler(tauri::generate_handler![
+            get_app_version,
+            send_http_request,
             set_shortcut,
             set_autostart,
             get_autostart,
