@@ -26,13 +26,24 @@
     return false;
   }
 
+  let resolveReady;
+  const ready = new Promise(resolve => { resolveReady = resolve; });
+  window.toolboxUpdates = {
+    async check() {
+      const checker = await ready;
+      if (!checker) throw new Error('无法获取当前版本，请在工具箱中重试');
+      return checker(true);
+    },
+    openRelease() { return tauriInvoke('open_url', { url: RELEASE_URL }); }
+  };
+
   window.addEventListener('DOMContentLoaded', async () => {
     const notice = document.getElementById('update-notice');
-    if (!notice || !window.__TAURI__) return;
+    if (!notice || !window.__TAURI__) { resolveReady(null); return; }
 
     let current;
-    try { current = await tauriInvoke('get_app_version'); } catch (e) { return; }
-    if (!parseVersion(current)) return;
+    try { current = await tauriInvoke('get_app_version'); } catch (e) { resolveReady(null); return; }
+    if (!parseVersion(current)) { resolveReady(null); return; }
 
     let cache = {};
     try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch (e) { /* 忽略无效缓存 */ }
@@ -47,33 +58,38 @@
     });
     showNotice(cache.latest);
 
-    let checking = false;
-    async function check() {
+    let pending = null;
+    async function check(force = false) {
       const now = Date.now();
       const elapsed = now - cache.checkedAt;
       const interval = cache.success ? SUCCESS_INTERVAL : RETRY_INTERVAL;
-      if (checking || (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < interval)) return;
-      checking = true;
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      try {
-        const response = await fetch(API_URL, { signal: controller.signal });
-        if (!response.ok) throw new Error('版本检查失败');
-        const release = await response.json();
-        if (!parseVersion(release.tag_name)) throw new Error('版本格式无效');
-        cache.latest = release.tag_name;
-        cache.success = true;
-        showNotice(cache.latest);
-      } catch (e) {
-        cache.success = false;
-      } finally {
-        clearTimeout(timeout);
-        cache.checkedAt = Date.now();
-        try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* 缓存不可用时下次启动重试 */ }
-        checking = false;
-      }
+      if (pending) return pending;
+      if (!force && Number.isFinite(elapsed) && elapsed >= 0 && elapsed < interval) return;
+      pending = (async () => {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 8000);
+        try {
+          const response = await fetch(API_URL, { signal: controller.signal });
+          if (!response.ok) throw new Error('GitHub 返回 ' + response.status);
+          const release = await response.json();
+          if (!parseVersion(release.tag_name)) throw new Error('版本格式无效');
+          cache.latest = release.tag_name;
+          cache.success = true;
+          showNotice(cache.latest);
+          return { current, latest: cache.latest, newer: isNewer(cache.latest, current) };
+        } catch (e) {
+          cache.success = false;
+          throw e;
+        } finally {
+          clearTimeout(timeout);
+          cache.checkedAt = Date.now();
+          try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* 缓存不可用时下次启动重试 */ }
+        }
+      })();
+      try { return await pending; } finally { pending = null; }
     }
-    check();
-    setInterval(check, RETRY_INTERVAL);
+    resolveReady(check);
+    check().catch(() => {});
+    setInterval(() => check().catch(() => {}), RETRY_INTERVAL);
   });
 })();

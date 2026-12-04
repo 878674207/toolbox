@@ -21,7 +21,24 @@ struct HttpRequest {
     method: String,
     url: String,
     headers: Vec<(String, String)>,
+    #[serde(default)]
     body: String,
+    #[serde(default)]
+    body_type: String,
+    #[serde(default)]
+    body_base64: String,
+    #[serde(default)]
+    form: Vec<HttpFormField>,
+}
+
+#[derive(serde::Deserialize)]
+struct HttpFormField {
+    name: String,
+    value: String,
+    #[serde(default)]
+    file_name: Option<String>,
+    #[serde(default)]
+    file_base64: Option<String>,
 }
 
 #[derive(serde::Serialize)]
@@ -49,6 +66,8 @@ async fn send_http_request(request: HttpRequest) -> Result<HttpResponse, String>
         "PUT" => reqwest::Method::PUT,
         "PATCH" => reqwest::Method::PATCH,
         "DELETE" => reqwest::Method::DELETE,
+        "HEAD" => reqwest::Method::HEAD,
+        "OPTIONS" => reqwest::Method::OPTIONS,
         _ => return Err("不支持该请求方法".into()),
     };
     let client = reqwest::Client::builder()
@@ -63,7 +82,30 @@ async fn send_http_request(request: HttpRequest) -> Result<HttpResponse, String>
             .map_err(|e| format!("请求头的值无效：{e}"))?;
         builder = builder.header(name, value);
     }
-    if !request.body.is_empty() {
+    if request.body_type == "form-data" {
+        let mut form = reqwest::multipart::Form::new();
+        for field in request.form {
+            if let (Some(file_name), Some(encoded)) = (field.file_name, field.file_base64) {
+                use base64::Engine;
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(encoded)
+                    .map_err(|e| format!("表单文件编码无效：{e}"))?;
+                form = form.part(
+                    field.name,
+                    reqwest::multipart::Part::bytes(bytes).file_name(file_name),
+                );
+            } else {
+                form = form.text(field.name, field.value);
+            }
+        }
+        builder = builder.multipart(form);
+    } else if request.body_type == "binary" {
+        use base64::Engine;
+        let bytes = base64::engine::general_purpose::STANDARD
+            .decode(request.body_base64)
+            .map_err(|e| format!("二进制文件编码无效：{e}"))?;
+        builder = builder.body(bytes);
+    } else if !request.body.is_empty() {
         builder = builder.body(request.body);
     }
     let start = std::time::Instant::now();
@@ -131,6 +173,7 @@ mod http_request_tests {
         let request = HttpRequest {
             method: method.into(), url, headers: vec![("X-Test".into(), "hello: world".into())],
             body: if method == "POST" { "{\"a\":1}".into() } else { String::new() },
+            body_type: "json".into(), body_base64: String::new(), form: vec![],
         };
         let result = tauri::async_runtime::block_on(send_http_request(request)).unwrap();
         let (first, headers, body) = server.join().unwrap();
@@ -157,7 +200,10 @@ mod http_request_tests {
         let (large, _, _, _) = run_fixture("GET", "200 OK", vec![b'x'; 2 * 1024 * 1024 + 1]);
         assert_eq!(large.body.len(), 2 * 1024 * 1024);
         assert!(large.truncated);
-        let invalid = HttpRequest { method: "GET".into(), url: "ftp://example.com".into(), headers: vec![], body: String::new() };
+        let invalid = HttpRequest {
+            method: "GET".into(), url: "ftp://example.com".into(), headers: vec![],
+            body: String::new(), body_type: "none".into(), body_base64: String::new(), form: vec![],
+        };
         assert!(tauri::async_runtime::block_on(send_http_request(invalid)).err().unwrap().contains("HTTP 和 HTTPS"));
     }
 }

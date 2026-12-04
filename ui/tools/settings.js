@@ -58,7 +58,7 @@ function buildSettingsUI(panel) {
       panel.innerHTML = `
         <div class="tool-header">
           <h2>设置</h2>
-          <p class="tool-desc">配置全局快捷键与启动、窗口行为。所有设置立即生效并自动保存。</p>
+          <p class="tool-desc">配置全局快捷键与启动、窗口行为，并检查版本更新。</p>
         </div>
 
         <div class="card">
@@ -85,6 +85,16 @@ function buildSettingsUI(panel) {
             <span class="setting-label">点 × 隐藏到托盘（取消后点 × 直接退出）</span>
             <input type="checkbox" class="js-closetray" />
           </label>
+        </div>
+
+        <div class="card">
+          <h3>版本更新</h3>
+          <div class="setting-row">
+            <span class="setting-label">当前版本 <span class="js-current-version">获取中…</span></span>
+            <button type="button" class="btn js-check-update">检查更新</button>
+            <button type="button" class="btn js-download-update" hidden>前往下载</button>
+          </div>
+          <div class="hint js-update-hint" role="status" aria-live="polite">通过 GitHub 检查最新版本。</div>
         </div>`;
 
       const scDisplay = panel.querySelector('.js-sc-display');
@@ -93,6 +103,37 @@ function buildSettingsUI(panel) {
       const autostartChk = panel.querySelector('.js-autostart');
       const topmostChk = panel.querySelector('.js-topmost');
       const closeTrayChk = panel.querySelector('.js-closetray');
+      const currentVersion = panel.querySelector('.js-current-version');
+      const checkUpdate = panel.querySelector('.js-check-update');
+      const downloadUpdate = panel.querySelector('.js-download-update');
+      const updateHint = panel.querySelector('.js-update-hint');
+
+      tauriInvoke('get_app_version')
+        .then(version => { currentVersion.textContent = 'v' + version.replace(/^v/, ''); })
+        .catch(() => { currentVersion.textContent = '获取失败'; });
+      checkUpdate.addEventListener('click', async () => {
+        checkUpdate.disabled = true;
+        checkUpdate.textContent = '检查中…';
+        downloadUpdate.hidden = true;
+        updateHint.textContent = '正在检查最新版本…';
+        try {
+          const result = await window.toolboxUpdates.check();
+          updateHint.textContent = result.newer
+            ? '发现新版本 ' + result.latest + '，可以前往下载。'
+            : '当前已是最新版本（最新版本 ' + result.latest + '）。';
+          downloadUpdate.hidden = !result.newer;
+        } catch (error) {
+          updateHint.textContent = '检查失败，请检查网络或稍后重试。';
+        } finally {
+          checkUpdate.disabled = false;
+          checkUpdate.textContent = '检查更新';
+        }
+      });
+      downloadUpdate.addEventListener('click', () => {
+        window.toolboxUpdates.openRelease().catch(() => {
+          updateHint.textContent = '无法打开下载页面，请稍后重试。';
+        });
+      });
 
       let recording = false;
 

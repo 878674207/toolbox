@@ -10,6 +10,7 @@ window.addEventListener('DOMContentLoaded', () => {
     notes: '<rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/>',
     'http-client': '<path d="M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3"/>',
     'random-string': '<rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="8" cy="8" r=".7" fill="currentColor"/><circle cx="16" cy="8" r=".7" fill="currentColor"/><circle cx="12" cy="12" r=".7" fill="currentColor"/><circle cx="8" cy="16" r=".7" fill="currentColor"/><circle cx="16" cy="16" r=".7" fill="currentColor"/>',
+    'text-diff': '<rect x="3" y="4" width="7" height="16" rx="2"/><rect x="14" y="4" width="7" height="16" rx="2"/><path d="M5.5 9h2M5.5 13h2M16.5 9h2M16.5 13h2"/>',
     'case-convert': '<path d="M3 18 7.5 6 12 18M4.5 14h6M15 12a3 3 0 0 1 5 2v4M20 16c-1 2-5 3-5 0 0-1 2-2 5-2"/>'
   };
 

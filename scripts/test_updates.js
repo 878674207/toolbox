@@ -40,7 +40,7 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   vm.runInNewContext(source, context);
   await handlers.DOMContentLoaded();
   await new Promise(resolve => setImmediate(resolve));
-  return { notice, handlers, get calls() { return calls; }, get opened() { return opened; },
+  return { notice, handlers, updates: context.window.toolboxUpdates, get calls() { return calls; }, get opened() { return opened; },
     get cache() { return JSON.parse(stored); }, tick: () => tick(), advance: ms => { now += ms; } };
 }
 
@@ -61,6 +61,10 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   const cached = await scenario({ cached: { latest: 'v0.3.0', checkedAt: 9_999_999, success: true } });
   assert.strictEqual(cached.notice.hidden, false);
   assert.strictEqual(cached.calls, 0);
+  const manual = await cached.updates.check();
+  assert.strictEqual(cached.calls, 1);
+  assert.strictEqual(manual.latest, 'v0.3.0');
+  assert.strictEqual(manual.newer, true);
   const upgraded = await scenario({ current: '0.3.0', cached: { latest: 'v0.3.0', checkedAt: 9_999_999, success: true } });
   assert.strictEqual(upgraded.notice.hidden, true);
 
@@ -69,8 +73,10 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   assert.strictEqual(offline.cache.success, false);
   await offline.tick();
   assert.strictEqual(offline.calls, 1);
+  await assert.rejects(offline.updates.check(), /offline/);
+  assert.strictEqual(offline.calls, 2);
   offline.advance(60 * 60 * 1000);
   await offline.tick();
-  assert.strictEqual(offline.calls, 2);
+  assert.strictEqual(offline.calls, 3);
   console.log('更新提示、版本比较、缓存、点击和离线重试测试通过');
 })().catch(error => { console.error(error); process.exitCode = 1; });
