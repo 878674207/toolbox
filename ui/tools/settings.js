@@ -58,7 +58,14 @@ function buildSettingsUI(panel) {
       panel.innerHTML = `
         <div class="tool-header">
           <h2>设置</h2>
-          <p class="tool-desc">配置全局快捷键与启动、窗口行为，并检查版本更新。</p>
+          <p class="tool-desc">配置工具显示、快捷键和窗口行为，并检查版本更新。</p>
+        </div>
+
+        <div class="card">
+          <h3>侧边栏工具</h3>
+          <p class="hint">拖动左侧手柄调整顺序；取消勾选可隐藏，隐藏的工具仍可通过顶部搜索使用。</p>
+          <div class="tool-visibility-list js-tool-visibility"></div>
+          <div class="hint js-tool-visibility-hint" role="status" aria-live="polite"></div>
         </div>
 
         <div class="card">
@@ -94,7 +101,7 @@ function buildSettingsUI(panel) {
             <button type="button" class="btn js-check-update">检查更新</button>
             <button type="button" class="btn js-download-update" hidden>前往下载</button>
           </div>
-          <div class="hint js-update-hint" role="status" aria-live="polite">通过 GitHub 检查最新版本。</div>
+          <div class="hint js-update-hint" role="status" aria-live="polite">通过 GitHub 发布页检查最新版本。</div>
         </div>`;
 
       const scDisplay = panel.querySelector('.js-sc-display');
@@ -108,6 +115,120 @@ function buildSettingsUI(panel) {
       const downloadUpdate = panel.querySelector('.js-download-update');
       const updateHint = panel.querySelector('.js-update-hint');
 
+      const visibilityList = panel.querySelector('.js-tool-visibility');
+      const visibilityHint = panel.querySelector('.js-tool-visibility-hint');
+      const hidden = hiddenTools();
+      let dragState = null;
+      function moveTool(id, targetId, after) {
+        const ids = Array.from(visibilityList.children, row => row.dataset.toolId);
+        if (id === targetId || !ids.includes(id) || !ids.includes(targetId)) return;
+        ids.splice(ids.indexOf(id), 1);
+        ids.splice(ids.indexOf(targetId) + (after ? 1 : 0), 0, id);
+        if (!window.__setToolOrder(ids)) {
+          visibilityHint.textContent = '排序保存失败，请检查本机存储空间。';
+          return;
+        }
+        const rows = new Map(Array.from(visibilityList.children, row => [row.dataset.toolId, row]));
+        ids.forEach(key => visibilityList.appendChild(rows.get(key)));
+        visibilityHint.textContent = '';
+      }
+      function clearDropIndicator() {
+        visibilityList.querySelectorAll('.drop-before, .drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+      }
+      function dropTargetAt(clientY) {
+        const rows = Array.from(visibilityList.children).filter(row => row !== dragState?.row);
+        if (!rows.length) return null;
+        let target = rows[0];
+        for (const row of rows) {
+          const rect = row.getBoundingClientRect();
+          if (clientY < rect.top) {
+            target = row;
+            break;
+          }
+          target = row;
+          if (clientY <= rect.bottom) break;
+        }
+        const rect = target.getBoundingClientRect();
+        return { row: target, after: clientY > rect.top + rect.height / 2 };
+      }
+      function updateDropIndicator(clientY) {
+        clearDropIndicator();
+        const target = dropTargetAt(clientY);
+        if (!target) return null;
+        target.row.classList.add(target.after ? 'drop-after' : 'drop-before');
+        return target;
+      }
+      function finishDrag(clientY) {
+        if (!dragState) return;
+        const id = dragState.id;
+        const target = updateDropIndicator(clientY);
+        dragState.row.classList.remove('dragging');
+        dragState = null;
+        clearDropIndicator();
+        if (target) moveTool(id, target.row.dataset.toolId, target.after);
+      }
+      orderedTools().forEach(tool => {
+        const row = document.createElement('div');
+        row.className = 'tool-visibility-item';
+        row.dataset.toolId = tool.id;
+        const handle = document.createElement('span');
+        handle.className = 'tool-drag-handle';
+        handle.textContent = '⠿';
+        handle.title = '拖动调整顺序';
+        handle.setAttribute('aria-hidden', 'true');
+        handle.addEventListener('pointerdown', e => {
+          if (e.button !== 0 || dragState) return;
+          e.preventDefault();
+          dragState = { id: tool.id, row, pointerId: e.pointerId };
+          handle.setPointerCapture?.(e.pointerId);
+          row.classList.add('dragging');
+          updateDropIndicator(e.clientY);
+        });
+        handle.addEventListener('pointermove', e => {
+          if (!dragState || dragState.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          updateDropIndicator(e.clientY);
+        });
+        handle.addEventListener('pointerup', e => {
+          if (!dragState || dragState.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          handle.releasePointerCapture?.(e.pointerId);
+          finishDrag(e.clientY);
+        });
+        handle.addEventListener('pointercancel', e => {
+          if (!dragState || dragState.pointerId !== e.pointerId) return;
+          e.preventDefault();
+          dragState.row.classList.remove('dragging');
+          dragState = null;
+          clearDropIndicator();
+        });
+        const name = document.createElement('span');
+        name.className = 'tool-visibility-name';
+        name.textContent = tool.name;
+        const up = document.createElement('button');
+        up.type = 'button'; up.className = 'tool-order-button'; up.textContent = '↑';
+        up.title = '上移'; up.setAttribute('aria-label', `上移${tool.name}`);
+        up.addEventListener('click', () => { if (row.previousElementSibling) moveTool(tool.id, row.previousElementSibling.dataset.toolId, false); });
+        const down = document.createElement('button');
+        down.type = 'button'; down.className = 'tool-order-button'; down.textContent = '↓';
+        down.title = '下移'; down.setAttribute('aria-label', `下移${tool.name}`);
+        down.addEventListener('click', () => { if (row.nextElementSibling) moveTool(tool.id, row.nextElementSibling.dataset.toolId, true); });
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.setAttribute('aria-label', `显示${tool.name}`);
+        checkbox.checked = !hidden.has(tool.id);
+        checkbox.addEventListener('change', () => {
+          if (!window.__setToolVisibility(tool.id, checkbox.checked)) {
+            checkbox.checked = !checkbox.checked;
+            visibilityHint.textContent = '保存失败，请检查本机存储空间。';
+          } else {
+            visibilityHint.textContent = '';
+          }
+        });
+        row.append(handle, name, up, down, checkbox);
+        visibilityList.appendChild(row);
+      });
+
       tauriInvoke('get_app_version')
         .then(version => { currentVersion.textContent = 'v' + version.replace(/^v/, ''); })
         .catch(() => { currentVersion.textContent = '获取失败'; });
@@ -115,6 +236,7 @@ function buildSettingsUI(panel) {
         checkUpdate.disabled = true;
         checkUpdate.textContent = '检查中…';
         downloadUpdate.hidden = true;
+        downloadUpdate.textContent = '前往下载';
         updateHint.textContent = '正在检查最新版本…';
         try {
           const result = await window.toolboxUpdates.check();
@@ -123,7 +245,10 @@ function buildSettingsUI(panel) {
             : '当前已是最新版本（最新版本 ' + result.latest + '）。';
           downloadUpdate.hidden = !result.newer;
         } catch (error) {
-          updateHint.textContent = '检查失败，请检查网络或稍后重试。';
+          const reason = typeof error === 'string' ? error : error && error.message;
+          updateHint.textContent = '检查失败：' + (reason || '请稍后重试或打开发布页查看。');
+          downloadUpdate.textContent = '打开发布页';
+          downloadUpdate.hidden = false;
         } finally {
           checkUpdate.disabled = false;
           checkUpdate.textContent = '检查更新';

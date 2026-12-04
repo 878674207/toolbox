@@ -6,6 +6,34 @@ function registerTool(tool) {
   __registry.push(tool);
 }
 
+/* 只记录隐藏的工具，新增工具默认显示。 */
+const TOOL_VISIBILITY_KEY = 'toolbox.hiddenTools';
+const TOOL_ORDER_KEY = 'toolbox.toolOrder';
+function hiddenTools() {
+  try {
+    const value = JSON.parse(localStorage.getItem(TOOL_VISIBILITY_KEY) || '[]');
+    return new Set(Array.isArray(value) ? value.filter(id => typeof id === 'string') : []);
+  } catch (e) { return new Set(); }
+}
+
+/* 保存的顺序只影响展示；未保存的新工具追加到末尾。 */
+function orderedTools() {
+  let saved = [];
+  try {
+    const value = JSON.parse(localStorage.getItem(TOOL_ORDER_KEY) || '[]');
+    if (Array.isArray(value)) saved = value;
+  } catch (e) { /* 使用默认顺序 */ }
+  const byId = new Map(__registry.map(tool => [tool.id, tool]));
+  const result = [];
+  for (const id of saved) {
+    if (typeof id === 'string' && byId.has(id)) {
+      result.push(byId.get(id));
+      byId.delete(id);
+    }
+  }
+  return result.concat([...byId.values()]);
+}
+
 /* ---- 公共复制能力：优先 Clipboard API，失败回退 execCommand ---- */
 function legacyCopy(text) {
   const ta = document.createElement('textarea');

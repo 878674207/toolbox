@@ -1,11 +1,12 @@
-/* 版本提示行为测试：使用模拟的 GitHub 和 Tauri API，不访问网络 */
+/* 版本提示和设置行为测试：使用模拟的原生发布页检查，不访问网络 */
 const assert = require('assert');
 const fs = require('fs');
 const vm = require('vm');
 
 const source = fs.readFileSync(require('path').join(__dirname, '../ui/updates.js'), 'utf8');
+const settingsSource = fs.readFileSync(require('path').join(__dirname, '../ui/tools/settings.js'), 'utf8');
 
-async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure = false } = {}) {
+async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure = false, nativeError } = {}) {
   const handlers = {};
   const notice = {
     hidden: true,
@@ -25,15 +26,14 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
     tauriInvoke: async (cmd, args) => {
       if (cmd === 'get_app_version') return current;
       if (cmd === 'open_url') opened = args.url;
+      if (cmd === 'check_latest_release') {
+        calls++;
+        if (nativeError) throw nativeError;
+        if (failure) throw new Error('offline');
+        return latest;
+      }
     },
-    fetch: async () => {
-      calls++;
-      if (failure) throw new Error('offline');
-      return { ok: true, json: async () => ({ tag_name: latest }) };
-    },
-    AbortController,
-    setTimeout: () => 1,
-    clearTimeout: () => {},
+    fetch: () => { throw new Error('版本检查不应调用浏览器 fetch 或 GitHub API'); },
     setInterval: callback => { tick = callback; },
     Date: FakeDate
   };
@@ -42,6 +42,33 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   await new Promise(resolve => setImmediate(resolve));
   return { notice, handlers, updates: context.window.toolboxUpdates, get calls() { return calls; }, get opened() { return opened; },
     get cache() { return JSON.parse(stored); }, tick: () => tick(), advance: ms => { now += ms; } };
+}
+
+async function settingsScenario({ result, error } = {}) {
+  const nodes = {};
+  function element() {
+    return { hidden: false, disabled: false, textContent: '', handlers: {}, classList: { add() {}, remove() {}, toggle() {} },
+      addEventListener(name, callback) { this.handlers[name] = callback; } };
+  }
+  const panel = element();
+  panel.querySelector = selector => nodes[selector] ||= element();
+  let opened = false;
+  const context = {
+    window: { addEventListener() {}, toolboxUpdates: {
+      async check() { if (error) throw error; return result; },
+      async openRelease() { opened = true; }
+    } },
+    document: { createElement: () => panel, getElementById: () => element() },
+    localStorage: { getItem: () => null },
+    __registry: [],
+    hiddenTools: () => new Set(),
+    orderedTools: () => [],
+    tauriInvoke: async cmd => cmd === 'get_app_version' ? '0.3.0' : false
+  };
+  vm.runInNewContext(settingsSource, context);
+  context.window.__initSettingsEntry({ appendChild() {} });
+  await nodes['.js-check-update'].handlers.click();
+  return { nodes, get opened() { return opened; } };
 }
 
 (async () => {
@@ -78,5 +105,26 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   offline.advance(60 * 60 * 1000);
   await offline.tick();
   assert.strictEqual(offline.calls, 3);
-  console.log('更新提示、版本比较、缓存、点击和离线重试测试通过');
+
+  const invalid = await scenario({ latest: 'untagged-123' });
+  await assert.rejects(invalid.updates.check(), /未能识别/);
+  const nativeFailure = await scenario({ nativeError: '连接 GitHub 发布页超时' });
+  await assert.rejects(nativeFailure.updates.check(), error => error === '连接 GitHub 发布页超时');
+
+  const available = await settingsScenario({ result: { newer: true, latest: 'v0.4.0' } });
+  assert.match(available.nodes['.js-update-hint'].textContent, /发现新版本 v0\.4\.0/);
+  assert.strictEqual(available.nodes['.js-download-update'].hidden, false);
+  const latest = await settingsScenario({ result: { newer: false, latest: 'v0.4.0' } });
+  assert.match(latest.nodes['.js-update-hint'].textContent, /当前已是最新版本/);
+  assert.strictEqual(latest.nodes['.js-download-update'].hidden, true);
+  for (const error of ['GitHub 暂时限制访问（HTTP 403）', new Error('连接 GitHub 发布页超时')]) {
+    const failed = await settingsScenario({ error });
+    assert.strictEqual(failed.nodes['.js-update-hint'].textContent, '检查失败：' + (error.message || error));
+    assert.strictEqual(failed.nodes['.js-check-update'].disabled, false);
+    assert.strictEqual(failed.nodes['.js-download-update'].textContent, '打开发布页');
+    assert.strictEqual(failed.nodes['.js-download-update'].hidden, false);
+    await failed.nodes['.js-download-update'].handlers.click();
+    assert.strictEqual(failed.opened, true);
+  }
+  console.log('原生版本检查、版本比较、缓存、离线重试和设置页错误提示测试通过');
 })().catch(error => { console.error(error); process.exitCode = 1; });

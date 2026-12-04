@@ -1,8 +1,7 @@
-/* GitHub 正式版本检查：失败时静默重试，不影响工具箱使用 */
+/* GitHub 正式发布页版本检查：失败时静默重试，不影响工具箱使用 */
 (function () {
   'use strict';
 
-  const API_URL = 'https://api.github.com/repos/878674207/toolbox/releases/latest';
   const RELEASE_URL = 'https://github.com/878674207/toolbox/releases/latest';
   const CACHE_KEY = 'toolbox.updateCheck';
   const SUCCESS_INTERVAL = 6 * 60 * 60 * 1000;
@@ -66,14 +65,10 @@
       if (pending) return pending;
       if (!force && Number.isFinite(elapsed) && elapsed >= 0 && elapsed < interval) return;
       pending = (async () => {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
         try {
-          const response = await fetch(API_URL, { signal: controller.signal });
-          if (!response.ok) throw new Error('GitHub 返回 ' + response.status);
-          const release = await response.json();
-          if (!parseVersion(release.tag_name)) throw new Error('版本格式无效');
-          cache.latest = release.tag_name;
+          const latest = await tauriInvoke('check_latest_release');
+          if (!parseVersion(latest)) throw new Error('未能识别最新正式版本，请打开发布页查看');
+          cache.latest = latest;
           cache.success = true;
           showNotice(cache.latest);
           return { current, latest: cache.latest, newer: isNewer(cache.latest, current) };
@@ -81,7 +76,6 @@
           cache.success = false;
           throw e;
         } finally {
-          clearTimeout(timeout);
           cache.checkedAt = Date.now();
           try { localStorage.setItem(CACHE_KEY, JSON.stringify(cache)); } catch (e) { /* 缓存不可用时下次启动重试 */ }
         }

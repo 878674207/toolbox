@@ -29,8 +29,7 @@
 
     /* 打开第 i 个注册工具（其点击回调会同时收起设置面板） */
     function openTool(i) {
-      const nav = document.querySelectorAll('#tool-nav .nav-item');
-      if (nav[i]) nav[i].click();
+      if (window.__openTool) window.__openTool(i);
     }
 
     /* 跳转到工具并把内容填进其输入框（触发 input 事件驱动实时逻辑） */

@@ -8,12 +8,19 @@ use tauri::{
 };
 use tauri_plugin_global_shortcut::ShortcutState;
 
+mod updates;
+
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(true);
 static PREV_WINDOW: AtomicIsize = AtomicIsize::new(0);
 
 #[tauri::command]
 fn get_app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[tauri::command]
+async fn check_latest_release() -> Result<String, String> {
+    updates::latest_version().await
 }
 
 #[derive(serde::Deserialize)]
@@ -533,6 +540,7 @@ fn main() {
         ))
         .invoke_handler(tauri::generate_handler![
             get_app_version,
+            check_latest_release,
             send_http_request,
             set_shortcut,
             set_autostart,
