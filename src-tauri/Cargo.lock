@@ -4261,12 +4261,13 @@ checksum = "7d56353a2a665ad0f41a421187180aab746c8c325620617ad883a99a1cbe66d2"
 
 [[package]]
 name = "toolbox"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "arboard",
  "base64 0.22.1",
  "reqwest",
  "serde",
+ "sha2",
  "tauri",
  "tauri-build",
  "tauri-plugin-autostart",

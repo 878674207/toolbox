@@ -33,6 +33,7 @@
       if (!checker) throw new Error('无法获取当前版本，请在工具箱中重试');
       return checker(true);
     },
+    install() { return tauriInvoke('install_latest_release'); },
     openRelease() { return tauriInvoke('open_url', { url: RELEASE_URL }); }
   };
 
@@ -50,10 +51,24 @@
 
     function showNotice(version) {
       notice.hidden = !isNewer(version, current);
-      if (!notice.hidden) notice.textContent = `⬆ 发现新版本 ${version}`;
+      if (!notice.hidden) notice.textContent = `⬆ 新版本 ${version} · 点击更新`;
     }
-    notice.addEventListener('click', () => {
-      tauriInvoke('open_url', { url: RELEASE_URL }).catch(() => {});
+    let updating = false;
+    notice.addEventListener('click', async () => {
+      if (updating || notice.hidden) return;
+      updating = true;
+      notice.disabled = true;
+      notice.textContent = '正在下载并安装更新…';
+      try {
+        const version = await window.toolboxUpdates.install();
+        notice.textContent = `${version} 已准备好，正在自动重启…`;
+      } catch (error) {
+        const reason = typeof error === 'string' ? error : error && error.message;
+        notice.textContent = '更新失败，点击重试';
+        notice.title = reason || '请稍后重试';
+        notice.disabled = false;
+        updating = false;
+      }
     });
     showNotice(cache.latest);
 

@@ -10,11 +10,14 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   const handlers = {};
   const notice = {
     hidden: true,
+    disabled: false,
     textContent: '',
+    title: '',
     addEventListener: (name, callback) => { handlers[name] = callback; }
   };
   let calls = 0;
   let opened = '';
+  let installed = 0;
   let stored = cached ? JSON.stringify(cached) : null;
   let tick;
   let now = 10_000_000;
@@ -26,6 +29,10 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
     tauriInvoke: async (cmd, args) => {
       if (cmd === 'get_app_version') return current;
       if (cmd === 'open_url') opened = args.url;
+      if (cmd === 'install_latest_release') {
+        installed++;
+        return latest;
+      }
       if (cmd === 'check_latest_release') {
         calls++;
         if (nativeError) throw nativeError;
@@ -41,10 +48,11 @@ async function scenario({ current = '0.2.0', latest = 'v0.3.0', cached, failure 
   await handlers.DOMContentLoaded();
   await new Promise(resolve => setImmediate(resolve));
   return { notice, handlers, updates: context.window.toolboxUpdates, get calls() { return calls; }, get opened() { return opened; },
+    get installed() { return installed; },
     get cache() { return JSON.parse(stored); }, tick: () => tick(), advance: ms => { now += ms; } };
 }
 
-async function settingsScenario({ result, error } = {}) {
+async function settingsScenario({ result, error, installError } = {}) {
   const nodes = {};
   function element() {
     return { hidden: false, disabled: false, textContent: '', handlers: {}, classList: { add() {}, remove() {}, toggle() {} },
@@ -53,9 +61,15 @@ async function settingsScenario({ result, error } = {}) {
   const panel = element();
   panel.querySelector = selector => nodes[selector] ||= element();
   let opened = false;
+  let installed = 0;
   const context = {
     window: { addEventListener() {}, toolboxUpdates: {
       async check() { if (error) throw error; return result; },
+      async install() {
+        installed++;
+        if (installError) throw installError;
+        return result.latest;
+      },
       async openRelease() { opened = true; }
     } },
     document: { createElement: () => panel, getElementById: () => element() },
@@ -68,14 +82,17 @@ async function settingsScenario({ result, error } = {}) {
   vm.runInNewContext(settingsSource, context);
   context.window.__initSettingsEntry({ appendChild() {} });
   await nodes['.js-check-update'].handlers.click();
-  return { nodes, get opened() { return opened; } };
+  return { nodes, get opened() { return opened; }, get installed() { return installed; } };
 }
 
 (async () => {
   const update = await scenario();
   assert.strictEqual(update.notice.hidden, false);
   assert.match(update.notice.textContent, /v0\.3\.0/);
-  update.handlers.click();
+  await update.handlers.click();
+  assert.strictEqual(update.installed, 1);
+  assert.match(update.notice.textContent, /自动重启/);
+  await update.updates.openRelease();
   assert.strictEqual(update.opened, 'https://github.com/878674207/toolbox/releases/latest');
 
   for (const latest of ['v0.2.0', 'v0.1.9', 'v0.3.0-beta']) {
@@ -113,18 +130,25 @@ async function settingsScenario({ result, error } = {}) {
 
   const available = await settingsScenario({ result: { newer: true, latest: 'v0.4.0' } });
   assert.match(available.nodes['.js-update-hint'].textContent, /发现新版本 v0\.4\.0/);
-  assert.strictEqual(available.nodes['.js-download-update'].hidden, false);
+  assert.strictEqual(available.nodes['.js-install-update'].hidden, false);
   const latest = await settingsScenario({ result: { newer: false, latest: 'v0.4.0' } });
   assert.match(latest.nodes['.js-update-hint'].textContent, /当前已是最新版本/);
-  assert.strictEqual(latest.nodes['.js-download-update'].hidden, true);
+  assert.strictEqual(latest.nodes['.js-install-update'].hidden, true);
   for (const error of ['GitHub 暂时限制访问（HTTP 403）', new Error('连接 GitHub 发布页超时')]) {
     const failed = await settingsScenario({ error });
     assert.strictEqual(failed.nodes['.js-update-hint'].textContent, '检查失败：' + (error.message || error));
     assert.strictEqual(failed.nodes['.js-check-update'].disabled, false);
-    assert.strictEqual(failed.nodes['.js-download-update'].textContent, '打开发布页');
-    assert.strictEqual(failed.nodes['.js-download-update'].hidden, false);
-    await failed.nodes['.js-download-update'].handlers.click();
+    assert.strictEqual(failed.nodes['.js-release-update'].hidden, false);
+    await failed.nodes['.js-release-update'].handlers.click();
     assert.strictEqual(failed.opened, true);
   }
-  console.log('原生版本检查、版本比较、缓存、离线重试和设置页错误提示测试通过');
+  const installFlow = await settingsScenario({ result: { newer: true, latest: 'v0.4.0' } });
+  await installFlow.nodes['.js-install-update'].handlers.click();
+  assert.strictEqual(installFlow.installed, 1);
+  assert.match(installFlow.nodes['.js-update-hint'].textContent, /自动重启/);
+  const installFailure = await settingsScenario({ result: { newer: true, latest: 'v0.4.0' }, installError: new Error('目录不可写') });
+  await installFailure.nodes['.js-install-update'].handlers.click();
+  assert.match(installFailure.nodes['.js-update-hint'].textContent, /更新失败.*目录不可写/);
+  assert.strictEqual(installFailure.nodes['.js-release-update'].hidden, false);
+  console.log('原生版本检查、自动更新、校验失败回退和离线重试测试通过');
 })().catch(error => { console.error(error); process.exitCode = 1; });

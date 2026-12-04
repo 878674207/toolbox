@@ -23,6 +23,27 @@ async fn check_latest_release() -> Result<String, String> {
     updates::latest_version().await
 }
 
+#[tauri::command]
+async fn install_latest_release(app: tauri::AppHandle) -> Result<String, String> {
+    let version = updates::latest_version().await?;
+    if !updates::is_newer(&version, env!("CARGO_PKG_VERSION")) {
+        return Err("当前已经是最新版本".into());
+    }
+    let downloaded = updates::download_release(&version).await?;
+    let target = std::env::current_exe()
+        .map_err(|error| format!("无法确定工具箱安装位置：{error}"))?;
+    if let Err(error) = updates::launch_update_helper(&downloaded, &target) {
+        let _ = std::fs::remove_file(&downloaded);
+        return Err(error);
+    }
+    let app_handle = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1200));
+        app_handle.exit(0);
+    });
+    Ok(version)
+}
+
 #[derive(serde::Deserialize)]
 struct HttpRequest {
     method: String,
@@ -510,6 +531,11 @@ fn set_close_to_tray(enabled: bool) {
 }
 
 fn main() {
+    if updates::handle_apply_update_mode() {
+        return;
+    }
+    updates::cleanup_stale_update_files();
+
     tauri::Builder::default()
         // 单实例：重复启动时唤起已有窗口并退出新进程（必须最先注册）
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -541,6 +567,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_app_version,
             check_latest_release,
+            install_latest_release,
             send_http_request,
             set_shortcut,
             set_autostart,

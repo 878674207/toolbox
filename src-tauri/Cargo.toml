@@ -1,6 +1,6 @@
 [package]
 name = "toolbox"
-version = "0.4.1"
+version = "0.4.2"
 description = "桌面小工具箱"
 edition = "2021"
 
@@ -16,6 +16,7 @@ serde = { version = "1", features = ["derive"] }
 arboard = "3"
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "system-proxy", "multipart"] }
 base64 = "0.22"
+sha2 = "0.10"
 
 [profile.release]
 strip = true

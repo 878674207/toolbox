@@ -99,9 +99,10 @@ function buildSettingsUI(panel) {
           <div class="setting-row">
             <span class="setting-label">当前版本 <span class="js-current-version">获取中…</span></span>
             <button type="button" class="btn js-check-update">检查更新</button>
-            <button type="button" class="btn js-download-update" hidden>前往下载</button>
+            <button type="button" class="btn js-install-update" hidden>立即更新</button>
+            <button type="button" class="btn js-release-update" hidden>发布页</button>
           </div>
-          <div class="hint js-update-hint" role="status" aria-live="polite">通过 GitHub 发布页检查最新版本。</div>
+          <div class="hint js-update-hint" role="status" aria-live="polite">检查新版本并自动下载安装，完成后工具箱会自动重启。</div>
         </div>`;
 
       const scDisplay = panel.querySelector('.js-sc-display');
@@ -112,7 +113,8 @@ function buildSettingsUI(panel) {
       const closeTrayChk = panel.querySelector('.js-closetray');
       const currentVersion = panel.querySelector('.js-current-version');
       const checkUpdate = panel.querySelector('.js-check-update');
-      const downloadUpdate = panel.querySelector('.js-download-update');
+      const installUpdate = panel.querySelector('.js-install-update');
+      const releaseUpdate = panel.querySelector('.js-release-update');
       const updateHint = panel.querySelector('.js-update-hint');
 
       const visibilityList = panel.querySelector('.js-tool-visibility');
@@ -235,26 +237,43 @@ function buildSettingsUI(panel) {
       checkUpdate.addEventListener('click', async () => {
         checkUpdate.disabled = true;
         checkUpdate.textContent = '检查中…';
-        downloadUpdate.hidden = true;
-        downloadUpdate.textContent = '前往下载';
+        installUpdate.hidden = true;
+        releaseUpdate.hidden = true;
         updateHint.textContent = '正在检查最新版本…';
         try {
           const result = await window.toolboxUpdates.check();
           updateHint.textContent = result.newer
-            ? '发现新版本 ' + result.latest + '，可以前往下载。'
+            ? '发现新版本 ' + result.latest + '，可直接更新；完成后会自动重启。'
             : '当前已是最新版本（最新版本 ' + result.latest + '）。';
-          downloadUpdate.hidden = !result.newer;
+          installUpdate.hidden = !result.newer;
         } catch (error) {
           const reason = typeof error === 'string' ? error : error && error.message;
-          updateHint.textContent = '检查失败：' + (reason || '请稍后重试或打开发布页查看。');
-          downloadUpdate.textContent = '打开发布页';
-          downloadUpdate.hidden = false;
+          updateHint.textContent = '检查失败：' + (reason || '请稍后重试。');
+          releaseUpdate.hidden = false;
         } finally {
           checkUpdate.disabled = false;
           checkUpdate.textContent = '检查更新';
         }
       });
-      downloadUpdate.addEventListener('click', () => {
+      installUpdate.addEventListener('click', async () => {
+        installUpdate.disabled = true;
+        checkUpdate.disabled = true;
+        releaseUpdate.hidden = true;
+        installUpdate.textContent = '更新中…';
+        updateHint.textContent = '正在下载并校验更新，完成后会自动重启…';
+        try {
+          const version = await window.toolboxUpdates.install();
+          updateHint.textContent = version + ' 已下载并校验完成，正在自动重启…';
+        } catch (error) {
+          const reason = typeof error === 'string' ? error : error && error.message;
+          updateHint.textContent = '更新失败：' + (reason || '请稍后重试或打开发布页查看。');
+          releaseUpdate.hidden = false;
+          installUpdate.disabled = false;
+          checkUpdate.disabled = false;
+          installUpdate.textContent = '立即更新';
+        }
+      });
+      releaseUpdate.addEventListener('click', () => {
         window.toolboxUpdates.openRelease().catch(() => {
           updateHint.textContent = '无法打开下载页面，请稍后重试。';
         });
