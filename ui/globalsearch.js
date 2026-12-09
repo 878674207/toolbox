@@ -7,9 +7,20 @@
 (function () {
   'use strict';
 
+  const GS_SVG = {
+    note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>',
+    calc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg>',
+    ts: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6M12 2v3"/></svg>',
+    json: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3H8a3 3 0 0 0-3 3v3a3 3 0 0 1-2 3 3 3 0 0 1 2 3v3a3 3 0 0 0 3 3h1M15 3h1a3 3 0 0 1 3 3v3a3 3 0 0 0 2 3 3 3 0 0 0-2 3v3a3 3 0 0 1-3 3h-1"/></svg>',
+    web: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+    tool: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M9 12h6M12 9v6"/></svg>',
+  };
+
   window.addEventListener('DOMContentLoaded', () => {
     const input = document.querySelector('.js-globalsearch');
     const panel = document.querySelector('.js-gs-panel');
+    const clearBtn = document.querySelector('.js-gs-clear');
+    const kbdHint = document.querySelector('.js-gs-kbd');
     if (!input || !panel) return;
     panel.innerHTML = '<div class="gs-feedback" hidden></div><div class="gs-list"></div>';
     const fbBar = panel.querySelector('.gs-feedback');
@@ -19,6 +30,12 @@
     let selected = 0;
     let appTimer = null;
     let fbTimer = null;
+
+    function syncInputChrome() {
+      const hasVal = input.value.length > 0;
+      if (clearBtn) clearBtn.hidden = !hasVal;
+      if (kbdHint) kbdHint.hidden = hasVal;
+    }
 
     function el(tag, cls, text) {
       const node = document.createElement(tag);
@@ -63,7 +80,10 @@
       if (!items.length) { hide(); return; }
       items.forEach((it, i) => {
         const row = el('div', 'gs-item' + (i === selected ? ' selected' : ''));
-        row.append(el('span', 'gs-icon gs-icon-' + it.type, it.icon));
+        const ico = el('span', 'gs-icon gs-icon-' + it.type);
+        if (it.svg) ico.innerHTML = it.svg;
+        else ico.textContent = it.icon;
+        row.append(ico);
         const main = el('div', 'gs-main');
         main.append(el('div', 'gs-title', it.title));
         if (it.subtitle) main.append(el('div', 'gs-sub', it.subtitle));
@@ -105,7 +125,7 @@
       }
       function power() {
         const base = unary();
-        if (s[i] === '^') { i++; return Math.pow(base, power()); } // 幂右结合
+        if (s[i] === '^') { i++; return Math.pow(base, power()); }
         return base;
       }
       function unary() {
@@ -148,7 +168,7 @@
       notes.forEach(n => {
         if (!ql || n.name.toLowerCase().includes(ql) || n.content.toLowerCase().includes(ql)) {
           out.push({
-            type: 'note', icon: '📝', typeLabel: '便签 · 回车粘贴',
+            type: 'note', svg: GS_SVG.note, typeLabel: '便签 · 回车粘贴',
             title: n.name, subtitle: n.content,
             action: () => {
               tauriInvoke('paste_to_previous', { text: n.content })
@@ -165,7 +185,7 @@
           const v = calcExpr(raw);
           const result = fmtNumber(v);
           out.push({
-            type: 'calc', icon: '🧮', typeLabel: '计算 · 回车复制',
+            type: 'calc', svg: GS_SVG.calc, typeLabel: '计算 · 回车复制',
             title: `= ${result}`, subtitle: raw.trim(),
             action: () => { copyText(result, null); feedback(`已复制计算结果 ${result}`); },
           });
@@ -175,7 +195,7 @@
       // 时间戳：纯数字 10-13 位
       if (/^\d{10,13}$/.test(raw)) {
         out.push({
-          type: 'ts', icon: '⏱', typeLabel: '时间戳',
+          type: 'ts', svg: GS_SVG.ts, typeLabel: '时间戳',
           title: `转换时间戳 ${raw}`, subtitle: '打开时间戳转换并自动填入',
           action: () => gotoTool(__registry.findIndex(t => t.id === 'timestamp'), '.js-ts-in', raw),
         });
@@ -187,7 +207,7 @@
         try { parseLenient(q); ok = true; } catch (e) { /* ignore */ }
         if (ok) {
           out.push({
-            type: 'json', icon: '{}', typeLabel: 'JSON',
+            type: 'json', svg: GS_SVG.json, typeLabel: 'JSON',
             title: '格式化这段 JSON', subtitle: q.trim().slice(0, 80),
             action: () => gotoTool(__registry.findIndex(t => t.id === 'json'), '.js-input', q),
           });
@@ -197,10 +217,11 @@
       // 工具名
       __registry.forEach((t, i) => {
         if (t.name.toLowerCase().includes(ql)) {
+          const navSvg = window.__toolIconSvg && window.__toolIconSvg(t.id);
           out.push({
-            type: 'tool', icon: t.icon, typeLabel: '工具',
+            type: 'tool', svg: navSvg || GS_SVG.tool, icon: t.icon, typeLabel: '工具',
             title: t.name, subtitle: '打开该工具',
-            action: () => openTool(i),
+            action: () => { openTool(i); hide(); },
           });
         }
       });
@@ -209,7 +230,7 @@
       if (out.length === 0) {
         const enc = encodeURIComponent(raw);
         out.push({
-          type: 'web', icon: '🌐', typeLabel: '网页搜索',
+          type: 'web', svg: GS_SVG.web, typeLabel: '网页搜索',
           title: `百度一下「${raw}」`, subtitle: '在浏览器中搜索',
           action: () => {
             tauriInvoke('open_url', { url: 'https://www.baidu.com/s?wd=' + enc })
@@ -218,7 +239,7 @@
           },
         });
         out.push({
-          type: 'web', icon: '🌐', typeLabel: '网页搜索',
+          type: 'web', svg: GS_SVG.web, typeLabel: '网页搜索',
           title: `Bing 搜索「${raw}」`, subtitle: '在浏览器中搜索',
           action: () => {
             tauriInvoke('open_url', { url: 'https://www.bing.com/search?q=' + enc })
@@ -237,9 +258,8 @@
       appTimer = setTimeout(() => {
         tauriInvoke('search_apps', { query: q })
           .then(apps => {
-            if (q.trim() !== input.value.trim()) return; // 输入已变化，丢弃过期结果
+            if (q.trim() !== input.value.trim()) return;
             const hasApps = (apps || []).length > 0;
-            // 应用有结果时移除旧的 app 项与网页兜底项，避免兜底排在应用之前
             items = items.filter(it => it.type !== 'app' && !(hasApps && it.type === 'web'));
             (apps || []).forEach(a => {
               const initials = a.name.trim().slice(0, 2);
@@ -261,6 +281,7 @@
     }
 
     input.addEventListener('input', () => {
+      syncInputChrome();
       const q = input.value;
       const ql = q.trim();
       selected = 0;
@@ -270,12 +291,20 @@
       if (ql.length >= 2) loadApps(q);
     });
 
+    if (clearBtn) {
+      clearBtn.addEventListener('click', () => {
+        input.value = '';
+        syncInputChrome();
+        hide();
+        input.focus();
+      });
+    }
+
     input.addEventListener('keydown', e => {
       if (e.key === 'ArrowDown') { e.preventDefault(); if (panel.hidden) return; if (items.length) { selected = (selected + 1) % items.length; repaintSelection(); } }
       else if (e.key === 'ArrowUp') { e.preventDefault(); if (panel.hidden) return; if (items.length) { selected = (selected - 1 + items.length) % items.length; repaintSelection(); } }
       else if (e.key === 'Enter') {
         e.preventDefault();
-        // 面板被收起时（如窗口重新唤起后残留输入），按当前输入重建结果再执行
         if (panel.hidden) {
           const q = input.value;
           if (!q.trim()) return;
@@ -291,9 +320,9 @@
       if (!panel.hidden && !panel.contains(e.target) && e.target !== input) hide();
     });
 
-    /* 全局 Ctrl+K 聚焦搜索框 */
+    /* 全局 Ctrl+K / ⌘K 聚焦搜索框 */
     window.addEventListener('keydown', e => {
-      if (e.ctrlKey && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && (e.key === 'k' || e.key === 'K')) {
         e.preventDefault();
         input.focus();
         input.select();
@@ -303,6 +332,7 @@
     /* 快捷键唤起窗口时：清空上次输入、收起旧结果、聚焦搜索框（每次唤起都是新搜索） */
     window.__resetGlobalSearch = function () {
       input.value = '';
+      syncInputChrome();
       hide();
       input.focus();
     };
@@ -311,5 +341,7 @@
         window.__TAURI__.event.listen('focus-search', () => window.__resetGlobalSearch());
       }
     } catch (err) { /* 非 Tauri 环境忽略 */ }
+
+    syncInputChrome();
   });
 })();

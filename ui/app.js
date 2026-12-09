@@ -16,6 +16,9 @@ window.addEventListener('DOMContentLoaded', () => {
     'baidu-translate': '<path d="M3 6h11M8.5 3v3c0 5-2.5 8-5.5 9M5 10c1.2 2.2 3.7 4.4 7 5M13 20l4-10 4 10M14.2 17h5.6"/>',
     'case-convert': '<path d="M3 18 7.5 6 12 18M4.5 14h6M15 12a3 3 0 0 1 5 2v4M20 16c-1 2-5 3-5 0 0-1 2-2 5-2"/>'
   };
+  window.__toolIconSvg = id => icons[id]
+    ? `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[id]}</svg>`
+    : '';
 
   __registry.forEach((tool, i) => {
     const item = document.createElement('button');

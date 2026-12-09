@@ -1,21 +1,34 @@
 use reqwest::{Client, StatusCode, Url};
+#[cfg(windows)]
 use sha2::{Digest, Sha256};
+#[cfg(windows)]
 use std::ffi::OsStr;
+#[cfg(windows)]
 use std::fs;
+#[cfg(windows)]
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+#[cfg(windows)]
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 #[cfg(windows)]
 use std::os::windows::process::CommandExt;
 
+#[cfg(windows)]
 const REPOSITORY: &str = "878674207/toolbox";
 const RELEASE_URL: &str = "https://github.com/878674207/toolbox/releases/latest";
 const TAG_PREFIX: &str = "/878674207/toolbox/releases/tag/";
+#[cfg(windows)]
 const CHECKSUM_ASSET: &str = "SHA256SUMS.txt";
+#[cfg(any(windows, test))]
 const EXECUTABLE_ASSET: &str = "toolbox.exe";
+#[cfg(windows)]
 const UPDATE_MODE: &str = "--apply-update";
+#[cfg(windows)]
 const MAX_CHECKSUM_BYTES: u64 = 64 * 1024;
+#[cfg(windows)]
 const MAX_UPDATE_BYTES: u64 = 64 * 1024 * 1024;
 
 fn release_client(timeout_secs: u64) -> Result<Client, String> {
@@ -56,6 +69,7 @@ fn valid_version(value: &str) -> bool {
         })
 }
 
+#[cfg(any(windows, test))]
 fn version_parts(value: &str) -> Option<[u64; 3]> {
     if !valid_version(value) {
         return None;
@@ -65,6 +79,7 @@ fn version_parts(value: &str) -> Option<[u64; 3]> {
     Some([parts.next()??, parts.next()??, parts.next()??])
 }
 
+#[cfg(windows)]
 pub fn is_newer(latest: &str, current: &str) -> bool {
     match (version_parts(latest), version_parts(current)) {
         (Some(latest), Some(current)) => latest > current,
@@ -72,10 +87,20 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
     }
 }
 
+#[cfg(all(not(windows), test))]
+pub fn is_newer(latest: &str, current: &str) -> bool {
+    match (version_parts(latest), version_parts(current)) {
+        (Some(latest), Some(current)) => latest > current,
+        _ => false,
+    }
+}
+
+#[cfg(windows)]
 fn asset_url(version: &str, asset: &str) -> String {
     format!("https://github.com/{REPOSITORY}/releases/download/{version}/{asset}")
 }
 
+#[cfg(windows)]
 fn status_error(status: StatusCode, resource: &str) -> String {
     if status == StatusCode::TOO_MANY_REQUESTS || status == StatusCode::FORBIDDEN {
         format!("GitHub 暂时限制访问（HTTP {status}），请稍后重试")
@@ -86,6 +111,7 @@ fn status_error(status: StatusCode, resource: &str) -> String {
     }
 }
 
+#[cfg(any(windows, test))]
 fn checksum_from_manifest(manifest: &str) -> Option<String> {
     manifest.lines().find_map(|line| {
         let mut fields = line.split_whitespace();
@@ -98,11 +124,13 @@ fn checksum_from_manifest(manifest: &str) -> Option<String> {
     })
 }
 
+#[cfg(windows)]
 fn sha256(bytes: &[u8]) -> String {
     let digest = Sha256::digest(bytes);
     digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+#[cfg(windows)]
 pub async fn download_release(version: &str) -> Result<PathBuf, String> {
     if !valid_version(version) {
         return Err("最新版本号格式无效，请打开发布页查看".into());
@@ -171,6 +199,7 @@ pub async fn download_release(version: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+#[cfg(windows)]
 fn update_network_error(error: &reqwest::Error, resource: &str) -> String {
     if error.is_timeout() {
         format!("下载更新{resource}超时，请检查网络或系统代理")
@@ -181,6 +210,7 @@ fn update_network_error(error: &reqwest::Error, resource: &str) -> String {
     }
 }
 
+#[cfg(windows)]
 fn ensure_target_writable(target: &Path) -> Result<(), String> {
     let directory = target
         .parent()
@@ -192,6 +222,7 @@ fn ensure_target_writable(target: &Path) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(windows)]
 pub fn launch_update_helper(downloaded: &Path, target: &Path) -> Result<(), String> {
     ensure_target_writable(target)?;
     let mut command = Command::new(downloaded);
@@ -201,7 +232,6 @@ pub fn launch_update_helper(downloaded: &Path, target: &Path) -> Result<(), Stri
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
-    #[cfg(windows)]
     command.creation_flags(0x0800_0000);
     command
         .spawn()
@@ -209,11 +239,13 @@ pub fn launch_update_helper(downloaded: &Path, target: &Path) -> Result<(), Stri
     Ok(())
 }
 
+#[cfg(windows)]
 fn file_sha256(path: &Path) -> Result<String, String> {
     let bytes = fs::read(path).map_err(|error| format!("读取更新程序失败：{error}"))?;
     Ok(sha256(&bytes))
 }
 
+#[cfg(windows)]
 fn apply_update(target: &Path) {
     let source = match std::env::current_exe() {
         Ok(path) => path,
@@ -252,41 +284,51 @@ fn apply_update(target: &Path) {
 }
 
 pub fn handle_apply_update_mode() -> bool {
-    let args: Vec<_> = std::env::args_os().collect();
-    if args.get(1).map(|arg| arg == OsStr::new(UPDATE_MODE)) != Some(true) {
-        return false;
+    #[cfg(not(windows))]
+    {
+        false
     }
-    let target = args
-        .get(2)
-        .map(PathBuf::from)
-        .filter(|path| path.is_absolute() && path.extension() == Some(OsStr::new("exe")));
-    if args.len() == 3 {
-        if let Some(target) = target {
-            apply_update(&target);
+    #[cfg(windows)]
+    {
+        let args: Vec<_> = std::env::args_os().collect();
+        if args.get(1).map(|arg| arg == OsStr::new(UPDATE_MODE)) != Some(true) {
+            return false;
         }
+        let target = args
+            .get(2)
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute() && path.extension() == Some(OsStr::new("exe")));
+        if args.len() == 3 {
+            if let Some(target) = target {
+                apply_update(&target);
+            }
+        }
+        true
     }
-    true
 }
 
 pub fn cleanup_stale_update_files() {
-    let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
-        return;
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if !name.starts_with("toolbox-update-") || path.extension() != Some(OsStr::new("exe")) {
-            continue;
-        }
-        let stale = entry
-            .metadata()
-            .and_then(|metadata| metadata.modified())
-            .ok()
-            .and_then(|modified| modified.elapsed().ok())
-            .is_some_and(|age| age > Duration::from_secs(24 * 60 * 60));
-        if stale {
-            let _ = fs::remove_file(path);
+    #[cfg(windows)]
+    {
+        let Ok(entries) = fs::read_dir(std::env::temp_dir()) else {
+            return;
+        };
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !name.starts_with("toolbox-update-") || path.extension() != Some(OsStr::new("exe")) {
+                continue;
+            }
+            let stale = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .ok()
+                .and_then(|modified| modified.elapsed().ok())
+                .is_some_and(|age| age > Duration::from_secs(24 * 60 * 60));
+            if stale {
+                let _ = fs::remove_file(path);
+            }
         }
     }
 }
@@ -370,6 +412,7 @@ mod tests {
         println!("GitHub latest release: {version}");
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "需要访问 GitHub，按需手动运行"]
     fn latest_release_downloads_and_verifies() {

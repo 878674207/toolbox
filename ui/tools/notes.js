@@ -26,36 +26,38 @@
       panel.innerHTML = `
         <div class="tool-header">
           <h2>便签</h2>
-          <p class="tool-desc">提前存好常用文本（账号密码、常用回复等）。在任意应用中唤起工具箱，输入名称回车即直接粘贴进之前的输入位置。数据仅保存在本机。</p>
+          <p class="tool-desc">保存常用文本片段；唤起工具箱输入名称回车即可直接粘贴到原窗口，数据仅存本机。</p>
         </div>
 
-        <div class="io-block">
-          <div class="io-head">
-            <span class="io-label">快速复制</span>
+        <div class="card">
+          <div class="card-head">
+            <h3>快速粘贴</h3>
             <span class="io-meta js-status"></span>
           </div>
           <input class="text-input mono js-quick" placeholder="输入便签名称后回车，直接粘贴到之前的窗口" spellcheck="false" />
         </div>
 
-        <div class="io-block">
-          <div class="io-head">
-            <span class="io-label js-form-title">新增便签</span>
-            <button type="button" class="btn btn-ghost js-cancel-edit" hidden>取消编辑</button>
+        <div class="card">
+          <div class="card-head">
+            <h3 class="js-form-title">新增便签</h3>
+            <button type="button" class="btn btn-ghost btn-sm js-cancel-edit" hidden>取消编辑</button>
           </div>
           <div class="note-form-row">
             <input class="text-input js-name" placeholder="名称，如 aa" spellcheck="false" />
           </div>
           <textarea class="io-area js-content" rows="3" placeholder="内容，如 Aa123456789" spellcheck="false"></textarea>
           <div class="action-row">
-            <button type="button" class="btn js-save">保存</button>
+            <button type="button" class="btn btn-primary js-save">保存便签</button>
           </div>
         </div>
 
-        <div class="io-block">
-          <div class="io-head">
-            <span class="io-label">全部便签</span>
-            <span class="io-meta js-count"></span>
-            <button type="button" class="btn btn-ghost js-clearall">清空全部</button>
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title-group">
+              <h3>全部便签</h3>
+              <span class="count-pill js-count"></span>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm js-clearall">清空全部</button>
           </div>
           <div class="js-list"></div>
         </div>`;

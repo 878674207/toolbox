@@ -1,6 +1,6 @@
 # ToolBox · 桌面小工具箱
 
-基于 Tauri 2 的 Windows 桌面工具箱，侧边栏导航，可持续添加新工具。内置工具：
+基于 Tauri 2 的跨平台桌面工具箱（支持 **Windows** 与 **macOS**），侧边栏导航，可持续添加新工具。内置工具：
 
 | 工具 | 功能 |
 |------|------|
@@ -29,6 +29,7 @@ node scripts/test_jsoncore.js  # 21 项断言
 
 ## 直接使用
 
+### Windows
 构建产物是免安装绿色版单文件：
 
 ```
@@ -36,6 +37,21 @@ src-tauri/target/release/toolbox.exe
 ```
 
 双击即可运行（首次启动 Windows Defender SmartScreen 若提示，点「仍要运行」即可，因为是未签名的本地构建）。
+
+### macOS（Apple Silicon / Intel 通用）
+在 GitHub Releases 下载 `.dmg` 安装包（或在 macOS 上执行 `cd src-tauri && npx @tauri-apps/cli@^2 build --target universal-apple-darwin` 本地构建），将 `ToolBox.app` 拖入「应用程序」文件夹即可使用。
+
+- **首次打开提示未签名**：由于未购买 Apple 开发者证书公证，首次打开若提示“已损坏”或“无法验证开发者”，在终端执行一次：
+  ```bash
+  xattr -cr /Applications/ToolBox.app
+  ```
+- **便签自动粘贴到原窗口**：需在「系统设置 → 隐私与安全性 → 辅助功能」中允许 ToolBox；未授权时会自动降级为写入剪贴板，直接按 `⌘V` 粘贴。
+- **快捷键**：全局搜索支持 `⌘K`，唤起/隐藏窗口默认 `⌃Q`（可在「设置」中自定义为 `⌘ / ⌥ / ⌃ / ⇧` 组合键）。
+
+### 双平台自动打包（GitHub Actions）
+仓库已内置 [`.github/workflows/release.yml`](.github/workflows/release.yml)：推送 `v*.*.*` 标签会自动同时构建 Windows 单文件 `toolbox.exe`（含 `SHA256SUMS.txt`）与 macOS 通用 `.dmg` 并上传到 GitHub Release，也可在 Actions 页面手动触发构建下载产物。
+
+> 后续改动或新增功能时的 Windows / macOS 双平台同步开发与检查清单见：[docs/cross-platform.md](docs/cross-platform.md)。
 
 **托盘常驻**：点窗口 × 只是隐藏到系统托盘（不退出），托盘图标左键点击可唤起窗口，右键菜单可「显示主窗口 / 退出」；全局快捷键（默认 **Ctrl+Q**，可在应用内「设置」中录制修改）随时唤起 / 隐藏窗口；重复双击 exe 不会开第二个实例，而是把已有窗口唤到前台；开机自启时**静默启动**（不弹窗，直接藏在托盘）。真正退出请用托盘右键菜单的「退出」。
 

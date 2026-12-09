@@ -1,0 +1,123 @@
+name: Build & Release (Windows + macOS)
+
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows (x64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Frontend & Rust Tests
+        shell: pwsh
+        run: |
+          node scripts/test_tz.js
+          node scripts/test_jsoncore.js
+          node scripts/test_diff.js
+          node scripts/test_updates.js
+          cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Windows Release
+        shell: pwsh
+        run: cargo build --release --manifest-path src-tauri/Cargo.toml
+
+      - name: Prepare Windows Release Assets & SHA256SUMS
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-win | Out-Null
+          Copy-Item src-tauri/target/release/toolbox.exe release-win/toolbox.exe
+          $hash = (Get-FileHash release-win/toolbox.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  toolbox.exe" | Out-File -FilePath release-win/SHA256SUMS.txt -Encoding ascii -NoNewline
+
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbox-windows
+          path: release-win/*
+
+  build-macos:
+    name: Build macOS (Universal)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust (Universal targets)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Rust Cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run Rust Tests on macOS
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Build macOS Universal DMG
+        working-directory: src-tauri
+        run: npx --yes --package=@tauri-apps/cli@^2 tauri build --target universal-apple-darwin
+
+      - name: Prepare macOS Release Assets
+        run: |
+          mkdir -p release-mac
+          cp src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg release-mac/
+          ls -lh release-mac
+
+      - name: Upload macOS Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: toolbox-macos
+          path: release-mac/*
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: toolbox-windows
+          path: release-assets
+
+      - name: Download macOS Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: toolbox-macos
+          path: release-assets
+
+      - name: Create Release & Upload Assets
+        uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          generate_release_notes: true

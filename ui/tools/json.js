@@ -45,38 +45,38 @@
       panel.innerHTML = `
         <div class="tool-header">
           <h2>JSON 格式化</h2>
-          <p class="tool-desc">宽松解析：支持 // 与块注释、尾随逗号；树形视图可折叠并显示元素个数，悬停任意节点可 ✂ 从结果中移除（不影响输入的原始 JSON），「还原」可撤销全部裁剪。</p>
+          <p class="tool-desc">支持注释与尾随逗号的宽松解析；树形视图可折叠计数、悬停节点移除裁剪并一键还原。</p>
         </div>
 
-        <div class="io-block">
+        <div class="card io-card json-io-card">
           <div class="io-head">
             <span class="io-label">输入</span>
             <span class="io-meta js-status"></span>
-            <button type="button" class="btn btn-ghost js-example">示例</button>
-            <button type="button" class="btn btn-ghost js-clear">清空</button>
+            <button type="button" class="btn btn-ghost btn-sm js-example">示例</button>
+            <button type="button" class="btn btn-ghost btn-sm js-clear">清空</button>
           </div>
-          <textarea class="io-area mono js-input" rows="8" spellcheck="false"
+          <textarea class="io-area io-area-flush mono js-input" spellcheck="false"
             placeholder='粘贴 JSON 或带注释的 JSONC，如 { "a": 1 } // 注释'></textarea>
-          <div class="action-row">
-            <button type="button" class="btn js-pretty" title="格式化并写入输出">格式化</button>
-            <button type="button" class="btn js-min" title="压缩为单行并写入输出">压缩一行</button>
-            <button type="button" class="btn js-strip" title="仅去掉注释，保留原排版">去注释</button>
+          <div class="io-foot">
+            <button type="button" class="btn btn-sm js-pretty" title="格式化并写入输出">格式化</button>
+            <button type="button" class="btn btn-sm js-min" title="压缩为单行并写入输出">压缩一行</button>
+            <button type="button" class="btn btn-sm js-strip" title="仅去掉注释，保留原排版">去注释</button>
           </div>
         </div>
 
-        <div class="io-block">
+        <div class="card io-card json-io-card">
           <div class="io-head">
             <span class="io-label">输出</span>
             <span class="io-meta js-stat"></span>
-            <button type="button" class="btn btn-ghost js-restore" title="放弃所有裁剪，还原为输入的原始 JSON">还原</button>
+            <button type="button" class="btn btn-ghost btn-sm js-restore" title="放弃所有裁剪，还原为输入的原始 JSON">还原</button>
             <div class="seg">
               <button type="button" class="seg-btn active js-tab-tree">树形</button>
               <button type="button" class="seg-btn js-tab-text">文本</button>
             </div>
-            <button type="button" class="btn btn-copy js-copy">复制</button>
+            <button type="button" class="btn btn-primary btn-sm btn-copy js-copy">${UI_ICONS.copy}<span>复制</span></button>
           </div>
           <div class="json-tree js-tree" hidden></div>
-          <textarea class="io-area mono js-output" rows="12" readonly hidden
+          <textarea class="io-area io-area-flush mono js-output" readonly hidden
             placeholder="格式化 / 压缩 / 去注释的结果…"></textarea>
         </div>`;
 

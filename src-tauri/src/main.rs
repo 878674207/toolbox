@@ -1,7 +1,9 @@
 // Prevents an additional console window on Windows in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::sync::atomic::{AtomicBool, AtomicIsize, Ordering};
+use std::sync::atomic::{AtomicBool, Ordering};
+#[cfg(windows)]
+use std::sync::atomic::AtomicIsize;
 use tauri::{
     Emitter, Manager,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -11,11 +13,17 @@ use tauri_plugin_global_shortcut::ShortcutState;
 mod updates;
 
 static CLOSE_TO_TRAY: AtomicBool = AtomicBool::new(true);
+#[cfg(windows)]
 static PREV_WINDOW: AtomicIsize = AtomicIsize::new(0);
 
 #[tauri::command]
 fn get_app_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
+}
+
+#[tauri::command]
+fn get_platform() -> &'static str {
+    std::env::consts::OS
 }
 
 #[tauri::command]
@@ -25,23 +33,31 @@ async fn check_latest_release() -> Result<String, String> {
 
 #[tauri::command]
 async fn install_latest_release(app: tauri::AppHandle) -> Result<String, String> {
-    let version = updates::latest_version().await?;
-    if !updates::is_newer(&version, env!("CARGO_PKG_VERSION")) {
-        return Err("当前已经是最新版本".into());
+    #[cfg(not(windows))]
+    {
+        let _ = app;
+        return Err("macOS 暂不支持应用内自动替换，请前往发布页下载最新安装包".into());
     }
-    let downloaded = updates::download_release(&version).await?;
-    let target = std::env::current_exe()
-        .map_err(|error| format!("无法确定工具箱安装位置：{error}"))?;
-    if let Err(error) = updates::launch_update_helper(&downloaded, &target) {
-        let _ = std::fs::remove_file(&downloaded);
-        return Err(error);
+    #[cfg(windows)]
+    {
+        let version = updates::latest_version().await?;
+        if !updates::is_newer(&version, env!("CARGO_PKG_VERSION")) {
+            return Err("当前已经是最新版本".into());
+        }
+        let downloaded = updates::download_release(&version).await?;
+        let target = std::env::current_exe()
+            .map_err(|error| format!("无法确定工具箱安装位置：{error}"))?;
+        if let Err(error) = updates::launch_update_helper(&downloaded, &target) {
+            let _ = std::fs::remove_file(&downloaded);
+            return Err(error);
+        }
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(1200));
+            app_handle.exit(0);
+        });
+        Ok(version)
     }
-    let app_handle = app.clone();
-    std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(1200));
-        app_handle.exit(0);
-    });
-    Ok(version)
 }
 
 #[derive(serde::Deserialize)]
@@ -285,6 +301,10 @@ fn show_main(app: &tauri::AppHandle) {
         let fg = unsafe { win32::GetForegroundWindow() };
         PREV_WINDOW.store(fg, Ordering::Relaxed);
     }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.show();
+    }
     if let Some(win) = app.get_webview_window("main") {
         let _ = win.show();
         let _ = win.unminimize();
@@ -294,7 +314,7 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
-/* ---- 全局搜索：开始菜单应用索引 ---- */
+/* ---- 全局搜索：本机应用索引（Windows 开始菜单 / macOS Applications） ---- */
 
 #[derive(serde::Serialize, Clone)]
 struct AppEntry {
@@ -302,6 +322,7 @@ struct AppEntry {
     path: String,
 }
 
+#[cfg(windows)]
 fn collect_apps(dir: &std::path::Path, out: &mut Vec<AppEntry>, depth: u32) {
     if depth > 4 {
         return;
@@ -332,6 +353,38 @@ fn collect_apps(dir: &std::path::Path, out: &mut Vec<AppEntry>, depth: u32) {
     }
 }
 
+#[cfg(target_os = "macos")]
+fn collect_mac_apps(dir: &std::path::Path, out: &mut Vec<AppEntry>, depth: u32) {
+    if depth > 2 {
+        return;
+    }
+    let rd = match std::fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(_) => return,
+    };
+    for entry in rd.flatten() {
+        let p = entry.path();
+        let is_app = p
+            .extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("app"));
+        if is_app {
+            let name = p
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if !name.is_empty() {
+                out.push(AppEntry {
+                    name,
+                    path: p.to_string_lossy().to_string(),
+                });
+            }
+        } else if p.is_dir() {
+            collect_mac_apps(&p, out, depth + 1);
+        }
+    }
+}
+
 #[tauri::command]
 fn search_apps(query: String) -> Vec<AppEntry> {
     static CACHE: std::sync::Mutex<Option<Vec<AppEntry>>> = std::sync::Mutex::new(None);
@@ -342,23 +395,43 @@ fn search_apps(query: String) -> Vec<AppEntry> {
     let mut cache = CACHE.lock().unwrap();
     if cache.is_none() {
         let mut all = Vec::new();
-        let prog_data = std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into());
-        collect_apps(
-            std::path::Path::new(&prog_data)
-                .join("Microsoft/Windows/Start Menu/Programs")
-                .as_path(),
-            &mut all,
-            0,
-        );
-        let app_data = std::env::var("APPDATA").unwrap_or_default();
-        if !app_data.is_empty() {
+        #[cfg(windows)]
+        {
+            let prog_data = std::env::var("ProgramData").unwrap_or_else(|_| "C:\\ProgramData".into());
             collect_apps(
-                std::path::Path::new(&app_data)
+                std::path::Path::new(&prog_data)
                     .join("Microsoft/Windows/Start Menu/Programs")
                     .as_path(),
                 &mut all,
                 0,
             );
+            let app_data = std::env::var("APPDATA").unwrap_or_default();
+            if !app_data.is_empty() {
+                collect_apps(
+                    std::path::Path::new(&app_data)
+                        .join("Microsoft/Windows/Start Menu/Programs")
+                        .as_path(),
+                    &mut all,
+                    0,
+                );
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            collect_mac_apps(std::path::Path::new("/Applications"), &mut all, 0);
+            collect_mac_apps(std::path::Path::new("/System/Applications"), &mut all, 0);
+            if let Ok(home) = std::env::var("HOME") {
+                if !home.is_empty() {
+                    collect_mac_apps(
+                        std::path::Path::new(&home).join("Applications").as_path(),
+                        &mut all,
+                        0,
+                    );
+                }
+            }
+            // 按名称去重（避免系统与应用目录重复条目）
+            let mut seen = std::collections::HashSet::new();
+            all.retain(|entry| seen.insert(entry.name.to_lowercase()));
         }
         *cache = Some(all);
     }
@@ -396,21 +469,32 @@ fn launch_app(path: String) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("open")
+            .arg(&path)
+            .status()
+            .map_err(|e| format!("无法启动应用：{e}"))?;
+        if !status.success() {
+            return Err(format!("open 退出码异常：{status}"));
+        }
+        Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         let _ = path;
-        Ok(())
+        Err("当前系统暂不支持启动本机应用".into())
     }
 }
 
 /* 用系统默认浏览器打开网址（仅允许 http/https） */
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
+    if !url.starts_with("http://") && !url.starts_with("https://") {
+        return Err("only http(s) urls are allowed".into());
+    }
     #[cfg(windows)]
     {
-        if !url.starts_with("http://") && !url.starts_with("https://") {
-            return Err("only http(s) urls are allowed".into());
-        }
         let file = win32::to_wide(&url);
         let verb = win32::to_wide("open");
         let r = unsafe {
@@ -428,15 +512,31 @@ fn open_url(url: String) -> Result<(), String> {
         }
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = url;
+        let status = std::process::Command::new("open")
+            .arg(&url)
+            .status()
+            .map_err(|e| format!("无法打开浏览器：{e}"))?;
+        if !status.success() {
+            return Err(format!("open 退出码异常：{status}"));
+        }
+        Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let status = std::process::Command::new("xdg-open")
+            .arg(&url)
+            .status()
+            .map_err(|e| format!("无法打开浏览器：{e}"))?;
+        if !status.success() {
+            return Err(format!("xdg-open 退出码异常：{status}"));
+        }
         Ok(())
     }
 }
 
-/* 把内容粘贴到唤起工具箱之前的窗口：写剪贴板 → 隐藏自己 → 切回原窗口 → 模拟 Ctrl+V。
-   切前台用 AttachThreadInput（不向目标发送任何按键，避免触发其菜单栏）。 */
+/* 把内容粘贴到唤起工具箱之前的窗口：写剪贴板 → 隐藏自己 → 切回原窗口 → 模拟粘贴。 */
 #[tauri::command]
 fn paste_to_previous(app: tauri::AppHandle, text: String) -> Result<(), String> {
     #[cfg(windows)]
@@ -478,10 +578,37 @@ fn paste_to_previous(app: tauri::AppHandle, text: String) -> Result<(), String> 
         }
         Ok(())
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
     {
-        let _ = (app, text);
+        let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        cb.set_text(text).map_err(|e| e.to_string())?;
+
+        // 隐藏本应用后，macOS 会自动把焦点交还给上一个前台应用
+        if let Some(win) = app.get_webview_window("main") {
+            let _ = win.hide();
+        }
+        let _ = app.hide();
+        std::thread::sleep(std::time::Duration::from_millis(180));
+
+        let output = std::process::Command::new("osascript")
+            .args([
+                "-e",
+                r#"tell application "System Events" to keystroke "v" using command down"#,
+            ])
+            .output()
+            .map_err(|e| format!("无法执行粘贴脚本：{e}"))?;
+
+        if !output.status.success() {
+            return Err("已复制到剪贴板，请直接按 ⌘V 粘贴（在「系统设置 → 隐私与安全性 → 辅助功能」允许工具箱后可自动粘贴）".into());
+        }
         Ok(())
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
+    {
+        let _ = app;
+        let mut cb = arboard::Clipboard::new().map_err(|e| e.to_string())?;
+        cb.set_text(text).map_err(|e| e.to_string())?;
+        Err("已复制到剪贴板，请手动粘贴".into())
     }
 }
 
@@ -530,6 +657,46 @@ fn set_close_to_tray(enabled: bool) {
     CLOSE_TO_TRAY.store(enabled, Ordering::Relaxed);
 }
 
+#[tauri::command]
+fn win_minimize(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.minimize();
+    }
+}
+
+#[tauri::command]
+fn win_toggle_maximize(app: tauri::AppHandle) -> bool {
+    if let Some(win) = app.get_webview_window("main") {
+        let maximized = win.is_maximized().unwrap_or(false);
+        if maximized {
+            let _ = win.unmaximize();
+            return false;
+        } else {
+            let _ = win.maximize();
+            return true;
+        }
+    }
+    false
+}
+
+#[tauri::command]
+fn win_is_maximized(app: tauri::AppHandle) -> bool {
+    app.get_webview_window("main")
+        .and_then(|win| win.is_maximized().ok())
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+fn win_close(app: tauri::AppHandle) {
+    if let Some(win) = app.get_webview_window("main") {
+        if CLOSE_TO_TRAY.load(Ordering::Relaxed) {
+            let _ = win.hide();
+        } else {
+            let _ = win.close();
+        }
+    }
+}
+
 fn main() {
     if updates::handle_apply_update_mode() {
         return;
@@ -551,6 +718,10 @@ fn main() {
                             let minimized = win.is_minimized().unwrap_or(false);
                             if visible && !minimized {
                                 let _ = win.hide();
+                                #[cfg(target_os = "macos")]
+                                {
+                                    let _ = app.hide();
+                                }
                             } else {
                                 show_main(app);
                             }
@@ -566,6 +737,7 @@ fn main() {
         ))
         .invoke_handler(tauri::generate_handler![
             get_app_version,
+            get_platform,
             check_latest_release,
             install_latest_release,
             send_http_request,
@@ -574,6 +746,10 @@ fn main() {
             get_autostart,
             set_always_on_top,
             set_close_to_tray,
+            win_minimize,
+            win_toggle_maximize,
+            win_is_maximized,
+            win_close,
             search_apps,
             launch_app,
             open_url,
@@ -631,6 +807,20 @@ fn main() {
                 }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            #[cfg(target_os = "macos")]
+            if let tauri::RunEvent::Reopen {
+                has_visible_windows,
+                ..
+            } = event
+            {
+                if !has_visible_windows {
+                    show_main(app_handle);
+                }
+            }
+            #[cfg(not(target_os = "macos"))]
+            let _ = (app_handle, event);
+        });
 }

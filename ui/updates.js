@@ -49,13 +49,20 @@
     try { cache = JSON.parse(localStorage.getItem(CACHE_KEY)) || {}; } catch (e) { /* 忽略无效缓存 */ }
     if (typeof cache !== 'object' || Array.isArray(cache)) cache = {};
 
+    const isMac = typeof IS_MAC !== 'undefined' && IS_MAC;
     function showNotice(version) {
       notice.hidden = !isNewer(version, current);
-      if (!notice.hidden) notice.textContent = `⬆ 新版本 ${version} · 点击更新`;
+      if (!notice.hidden) {
+        notice.textContent = isMac ? `⬆ 新版本 ${version} · 前往下载` : `⬆ 新版本 ${version} · 点击更新`;
+      }
     }
     let updating = false;
     notice.addEventListener('click', async () => {
       if (updating || notice.hidden) return;
+      if (isMac) {
+        window.toolboxUpdates.openRelease().catch(() => {});
+        return;
+      }
       updating = true;
       notice.disabled = true;
       notice.textContent = '正在下载并安装更新…';

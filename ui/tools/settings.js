@@ -16,17 +16,22 @@
     return named.includes(code) ? code : null;
   }
 
-  /* 存储名（Alt+KeyQ）→ 展示名（Alt+Q） */
+  const isMac = typeof IS_MAC !== 'undefined' && IS_MAC;
+
+  /* 存储名（Alt+KeyQ）→ 展示名（Alt+Q / macOS 下为 ⌥+Q） */
   function prettyShortcut(stored) {
     return stored
       .split('+')
       .map(part => {
         if (/^Key[A-Z]$/.test(part)) return part.slice(3);
         if (/^Digit(\d)$/.test(part)) return part.slice(5);
-        if (part === 'Control') return 'Ctrl';
+        if (part === 'Control') return isMac ? '⌃' : 'Ctrl';
+        if (part === 'Super') return isMac ? '⌘' : 'Win';
+        if (part === 'Alt' && isMac) return '⌥';
+        if (part === 'Shift' && isMac) return '⇧';
         return part;
       })
-      .join('+');
+      .join(isMac ? '' : '+');
   }
 
 /* 设置：入口固定在侧边栏底部（不占用工具列表），面板挂在主区域末尾 */
@@ -99,8 +104,8 @@ function buildSettingsUI(panel) {
           <div class="setting-row">
             <span class="setting-label">当前版本 <span class="js-current-version">获取中…</span></span>
             <button type="button" class="btn js-check-update">检查更新</button>
-            <button type="button" class="btn js-install-update" hidden>立即更新</button>
-            <button type="button" class="btn js-release-update" hidden>发布页</button>
+            <button type="button" class="btn btn-primary js-install-update" hidden>立即更新</button>
+            <button type="button" class="btn btn-ghost js-release-update" hidden>发布页</button>
           </div>
           <div class="hint js-update-hint" role="status" aria-live="polite">检查新版本并自动下载安装，完成后工具箱会自动重启。</div>
         </div>`;
@@ -242,10 +247,16 @@ function buildSettingsUI(panel) {
         updateHint.textContent = '正在检查最新版本…';
         try {
           const result = await window.toolboxUpdates.check();
-          updateHint.textContent = result.newer
-            ? '发现新版本 ' + result.latest + '，可直接更新；完成后会自动重启。'
-            : '当前已是最新版本（最新版本 ' + result.latest + '）。';
-          installUpdate.hidden = !result.newer;
+          if (result.newer && isMac) {
+            updateHint.textContent = '发现新版本 ' + result.latest + '，请打开发布页下载最新 macOS 安装包。';
+            installUpdate.hidden = true;
+            releaseUpdate.hidden = false;
+          } else {
+            updateHint.textContent = result.newer
+              ? '发现新版本 ' + result.latest + '，可直接更新；完成后会自动重启。'
+              : '当前已是最新版本（最新版本 ' + result.latest + '）。';
+            installUpdate.hidden = !result.newer;
+          }
         } catch (error) {
           const reason = typeof error === 'string' ? error : error && error.message;
           updateHint.textContent = '检查失败：' + (reason || '请稍后重试。');
